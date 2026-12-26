@@ -785,7 +785,7 @@ const COLORS = [0xe8443a, 0x2f7fe0, 0x35a852, 0xffc928, 0x9b59d0];
 const COLOR_NAMES = ['Rot', 'Blau', 'Grün', 'Gelb', 'Lila'];
 const LOCOS = { dampf: 'Die Dampflok', elok: 'Die E-Lok', diesel: 'Die Diesellok' };
 const WAGONS = { offen: 'Der Personenwagen', gueter: 'Der Güterwagen', holz: 'Der Holzwagen', tank: 'Der Kesselwagen', container: 'Der Containerwagen' };
-const places = () => Math.min(6, 3 * zug.wagons.filter(w => w === 'offen').length); // freie Plaetze im Zug
+const places = () => 3 * zug.wagons.filter(w => w === 'offen').length; // Plaetze im Zug: drei je Personenwagen
 const MAX_WAGONS = 4;
 
 function wheels(body) {
@@ -882,7 +882,7 @@ function anyPerson(scale) {
 }
 const dress = (g, c) => { g.visible = c !== undefined; g.children.forEach((p, i) => p.visible = i === c); };
 const seats = [];
-for (let i = 0; i < 6; i++) { const p = anyPerson(.65); p.visible = false; seats.push(p); }
+for (let i = 0; i < 12; i++) { const p = anyPerson(.65); p.visible = false; seats.push(p); }
 let riding = []; // wer im Zug sitzt: { c: Farbe, station: am Bahnhof eingestiegen }
 function seatRiders(n = riding.length) { seats.forEach((p, i) => dress(p, i < n ? riding[i]?.c : undefined)); riders = riding.length; showRiders(); }
 function buildTrain() {
@@ -1010,17 +1010,19 @@ function arrive() {
     tunnelAt = performance.now(); return;
   }
   if (water.has(here)) return; // auf der Bruecke steigt niemand ein oder aus
-  for (let d = 0; d < 4; d++) {
-    const k = key(p.seg.x + DIRS[d][0], p.seg.y + DIRS[d][1]), o = things.get(k);
+  // Der Bahnhof geht vor: sonst faehrt der Zug vorbei, nur weil gegenueber noch jemand auf der Wiese wartet
+  const near = DIRS.map(([dx, dy]) => key(p.seg.x + dx, p.seg.y + dy)).sort((a, b) => (things.get(b)?.type === 'station') - (things.get(a)?.type === 'station'));
+  for (const k of near) {
+    const o = things.get(k);
     if (!o) continue;
     const g = objMap.get(k)?.userData.model;
-    if (o.type === 'person' && g?.visible && places() && riders >= places()) { say('Der Zug ist voll!'); return; }
+    if (o.type === 'person' && g?.visible && places() && riders >= places()) { say('Der Zug ist voll!'); continue; }
     if (o.type === 'person' && g?.visible && riders < places()) {
       g.visible = false; riding.push({ c: o.variant, station: false }); riders = riding.length;
       const seat = riders - 1;
       pause = 1.8; sfx.pop(); showRiders(); watchBoarding(o.x, o.y, 2.4);
       walk(o.variant, new THREE.Vector3(wx(o.x), 0, wz(o.y)), .8, () => seatPos(seat), .65, 0, () => seatRiders());
-      const n = ['Ein', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Sechs'][riders - 1];
+      const n = ['Ein', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Sechs', 'Sieben', 'Acht', 'Neun', 'Zehn', 'Elf', 'Zwölf'][riders - 1];
       say(`Der ${['rote', 'blaue', 'grüne'][o.variant]} Fahrgast steigt ein. ${n} ${riders === 1 ? 'Fahrgast' : 'Fahrgäste'} im Zug!`);
       return;
     }
@@ -1042,13 +1044,13 @@ function arrive() {
           const from = seatPos(i), slot = q.station ? stay.length + guests.indexOf(q.c) : i;
           seats[i].visible = false;
           walk(q.c, from, .65, () => spot(slot), .85, delay, () => { if (q.station) dress(figures[Math.min(2, slot)], q.c); });
-          delay += .45;
+          delay += out.length > 6 ? .25 : .45;
         });
         if (out.length) delay += .7;
         board.forEach((c, i) => {
           const at = stay.length + i;
           walk(c, spot(at), .85, () => seatPos(i), .65, delay, () => seatRiders(i + 1), () => dress(figures[Math.min(2, at)], undefined));
-          delay += .45;
+          delay += board.length > 6 ? .25 : .45;
         });
         const last = () => { seatRiders(); figures.forEach((p, i) => dress(p, after[i])); };
         later(delay + 1.3, last);
@@ -1056,7 +1058,7 @@ function arrive() {
         if (out.length) sfx.yay(); else sfx.pop();
         say(out.length && board.length ? 'Bahnhof! Aussteigen und einsteigen.' : out.length ? 'Bahnhof! Alle aussteigen. Danke, Lokführer!' : 'Bahnhof! Alle einsteigen!');
         if (home) later(6, showWiese); // Fahrgaeste von der Wiese gehen wieder heim
-      } else { tone(880, .3, 'triangle', .2); tone(660, .5, 'triangle', .2, .3); }
+      } else { tone(880, .3, 'triangle', .2); tone(660, .5, 'triangle', .2, .3); continue; }
       return;
     }
   }
@@ -1299,7 +1301,7 @@ function walkStep(dt) {
   for (const m of [...timers]) if ((m.wait -= dt) <= 0) { timers.splice(timers.indexOf(m), 1); m.run(); }
 }
 const RIDER = c => { const [skin, hair] = LOOKS[parseInt(c.slice(1), 16)].map(n => typeof n === 'number' ? '#' + n.toString(16).padStart(6, '0') : n); return `<svg viewBox="0 0 40 52"><g fill="#34496b"><path d="M12 36h6v14h-6zM22 36h6v14h-6z"/></g><path fill="${c}" d="M10 22h20l2 16H8z"/><path stroke="${c}" stroke-width="5" stroke-linecap="round" d="M11 24L5 34"/><path class="arm" stroke="${c}" stroke-width="5" stroke-linecap="round" d="M31 24l5 10"/><circle cx="20" cy="12" r="10" fill="${skin}"/><path fill="${hair}" d="M9 12Q8 1 20 1t11 11q-5-2-7-6-5 5-15 6z"/><g fill="#222"><circle cx="16.5" cy="12" r="1.8"/><circle cx="23.5" cy="12" r="1.8"/></g><path d="M15.500 16q4.500 4 9 0" fill="none" stroke="#a3302a" stroke-width="1.8" stroke-linecap="round"/></svg>`; };
-function showRiders() { $('riders').innerHTML = riding.slice(0, riders).map((q, i) => `<span style="animation-delay:${-i * .23}s">${RIDER(['#e8443a', '#2f7fe0', '#35a852'][q.c])}</span>`).join(''); }
+function showRiders() { $('riders').classList.toggle('many', riders > 6); $('riders').innerHTML = riding.slice(0, riders).map((q, i) => `<span style="animation-delay:${-i * .23}s">${RIDER(['#e8443a', '#2f7fe0', '#35a852'][q.c])}</span>`).join(''); }
 function resetRiders() { walkers.forEach(w => scene.remove(w.p)); walkers = []; timers = []; riding = []; seatRiders(); showWaiting(); }
 
 const puffs = [];
