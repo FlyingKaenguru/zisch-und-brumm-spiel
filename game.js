@@ -2248,6 +2248,20 @@ function saveSettings() { try { localStorage.setItem('bahn-eltern', JSON.stringi
 try { Object.assign(settings, JSON.parse(localStorage.getItem('bahn-eltern'))); } catch {}
 labels();
 hold($('bGear'), () => $('parents').classList.remove('hidden'));
+// Vollbild: nur zeigen, wo der Browser es kann (nicht auf dem iPhone) und das Spiel nicht schon als App laeuft
+{
+  const root = document.documentElement, button = $('bFull');
+  const enter = root.requestFullscreen || root.webkitRequestFullscreen, leave = document.exitFullscreen || document.webkitExitFullscreen;
+  const full = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const can = enter && (document.fullscreenEnabled || document.webkitFullscreenEnabled) && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
+  button.classList.toggle('hidden', !can);
+  button.onclick = () => { sfx.pop(); Promise.resolve(full() ? leave.call(document) : enter.call(root)).catch(() => {}); };
+  const shape = () => {
+    button.querySelector('path').setAttribute('d', full() ? 'M9 3v6H3M21 9h-6V3M15 21v-6h6M3 15h6v6' : 'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6');
+    button.setAttribute('aria-label', full() ? 'Vollbild beenden' : 'Vollbild');
+  };
+  for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, shape);
+}
 hold($('bWake'), () => { playedSec = 0; $('sleep').classList.add('hidden'); });
 $('pSound').onclick = () => { settings.sound = !settings.sound; saveSettings(); };
 $('pVoice').onclick = () => { settings.voice = !settings.voice; saveSettings(); };

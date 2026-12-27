@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>Zisch &amp; Brumm</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="claude:search" content="Ein 3D-Eisenbahnspiel für kleine Kinder im Handy-Browser. Gleise durch Tippen legen, Häuser, Bäume und Tiere aufstellen und als Lokführer durch die Landschaft fahren. Bunte Klemmbaustein-Optik mit Ton und deutscher Sprachausgabe.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <style>
@@ -113,6 +115,10 @@ body:has(#saved:not(.hidden)) #start{visibility:hidden}
 #sWagons button{width:62px;height:62px}
 #sLocos img,#sWagons img{width:100%;height:100%;object-fit:contain}
 #shed{gap:8px}
+#bFull{position:fixed;z-index:5;top:calc(env(safe-area-inset-top) + 8px);left:calc(env(safe-area-inset-left) + 84px);width:58px;height:58px}
+#bFull svg{width:56%;height:56%;fill:none;stroke:#333a44;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+body:has(#start:not(.hidden)) #bFull{left:calc(env(safe-area-inset-left) + 8px)}
+body:has(#parents:not(.hidden)) #bFull,body:has(#sleep:not(.hidden)) #bFull{display:none}
 /* Bauen: oben die Bauteile zum Hinstellen, darunter die Werkzeuge */
 #build{flex-direction:column;flex-wrap:nowrap;align-items:center;gap:12px;padding:0}
 #parts{display:grid;grid-template-columns:repeat(5,56px);gap:6px;background:#fff8e1e6;border-radius:24px;padding:8px 8px 12px}
@@ -247,6 +253,7 @@ body:has(#saved:not(.hidden)) #start{visibility:hidden}
   <nav id="legal"><a href="impressum.html">Impressum</a><a href="datenschutz.html">Datenschutz</a></nav>
 </div>
 
+<button id="bFull" class="hidden" aria-label="Vollbild"><svg viewBox="0 0 24 24"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg></button>
 <div id="zoom" class="hidden"><button id="bOut" aria-label="Weiter weg">➖</button><button id="bIn" aria-label="Näher heran">➕</button></div>
 <div id="sig" class="hidden" role="img"><svg viewBox="0 0 100 144"><g transform="translate(0 26)"><rect x="64" y="18" width="10" height="94" fill="#fff" stroke="#333a44" stroke-width="3"/><path d="M64 34h10M64 54h10M64 74h10M64 94h10" stroke="#333a44" stroke-width="9"/><rect x="52" y="108" width="34" height="9" fill="#8d96a3"/><g class="arm"><rect x="22" y="23" width="50" height="12" fill="#e8443a"/><rect x="34" y="27" width="30" height="4" fill="#fff"/><circle cx="18" cy="29" r="15" fill="#e8443a" stroke="#fff" stroke-width="4"/></g><circle cx="69" cy="29" r="5" fill="#333a44"/><rect x="58" y="44" width="22" height="24" rx="5" fill="#222831"/><circle class="lamp" cx="69" cy="56" r="8"/></g></svg></div>
 <button id="bSigGo" class="go hidden" aria-label="Losfahren">▶️</button>
