@@ -228,6 +228,46 @@ const BUILD = {
     return g;
   },
   tree: v => tree(v),
+  farm: v => { // Scheune, Wohnhaus mit Silo, Stall mit Heu und Huehnern
+    const g = new THREE.Group(), roof = (r, h, y, x = 0, c = 0x6b2f22) => { const m = cyl(g, r, h, c, x, y, 0, 0, 4); m.rotation.y = Math.PI / 4; };
+    const bale = (x, y, z) => { const m = cyl(g, .35, .55, 0xe8c050, x, y, z, .35, 10); m.rotation.z = Math.PI / 2; };
+    if (v === 0) {
+      box(g, 2.8, 1.8, 2.3, 0xb8322a, 0, .9, 0); roof(2.25, 1.3, 2.45);
+      box(g, 1.2, 1.3, .08, 0xf4ead6, 0, .65, 1.17); box(g, 1, 1.15, .1, 0x8a4a28, 0, .58, 1.18);
+      for (const a of [-.72, .72]) box(g, .09, 1.4, .06, 0xf4ead6, 0, .6, 1.24).rotation.z = a;
+      bale(1.6, .35, 1.3); bale(-1.6, .35, 1.4);
+    } else if (v === 1) {
+      box(g, 2, 1.5, 1.9, 0xf4ead6, -.55, .75, 0); roof(1.65, 1, 2, -.55, 0xa8432f);
+      box(g, .45, .8, .08, 0x6b4226, -.55, .4, .97); for (const x of [-1.15, .05]) box(g, .4, .4, .06, 0x8fd0ff, x, .9, .96);
+      cyl(g, .65, 2.8, 0xb9c2c9, 1.2, 1.4, -.2, .65, 16); ball(g, .65, 0x8f9aa3, 1.2, 2.8, -.2);
+    } else {
+      box(g, 2.9, 1.1, 1.7, 0xa9713d, 0, .55, -.5); const d = box(g, 3.2, .18, 2.2, 0x6b2f22, 0, 1.4, -.4); d.rotation.x = .2;
+      for (const x of [-.8, 0, .8]) box(g, .45, .6, .06, 0x3b2a1a, x, .4, .36);
+      bale(-1.2, .35, 1.1); bale(-.6, .35, 1.2); bale(-.9, .9, 1.15);
+      for (const [x, z] of [[.5, 1], [1.2, 1.4]]) { ball(g, .22, 0xffffff, x, .28, z); ball(g, .13, 0xffffff, x + .17, .52, z); box(g, .14, .07, .07, 0xffa020, x + .33, .5, z); box(g, .06, .12, .05, 0xe8362f, x + .17, .68, z); }
+    }
+    return g;
+  },
+  field: v => {
+    const g = new THREE.Group();
+    box(g, 3.7, .08, 3.7, 0x8a5a33, 0, .04, 0);
+    const lump = (r, c, x, y, z) => mesh(geo(`f${r}`, () => new THREE.IcosahedronGeometry(r, 1)), c, x, y, z, g);
+    const stick = (r, h, c, x, z, top = r) => cyl(g, r, h, c, x, h / 2 + .08, z, top, 6);
+    const rows = (n, plant) => { for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) plant(-1.45 + i * 2.9 / (n - 1), -1.45 + j * 2.9 / (n - 1), i + j); };
+    for (const z of [-1.2, -.4, .4, 1.2]) box(g, 3.5, .06, .18, 0x6e4424, 0, .1, z); // Furchen
+    [ // Kartoffel, Mais, Zwiebel, Weizen, Karotte, Kuerbis, Sonnenblume, Erdbeere, Salat
+      () => rows(4, (x, z, n) => { lump(.3, 0x3f8f36, x, .3, z); lump(.07, 0xf4f0ff, x, .6, z); if (n % 2) { lump(.17, 0xd9a860, x + .34, .18, z + .2).scale.set(1.3, .8, 1); } }),
+      () => rows(4, (x, z) => { stick(.07, 1.3, 0x4f9a35, x, z, .03); for (const s of [-1, 1]) box(g, .5, .05, .14, 0x6cb545, x + s * .22, .65, z).rotation.z = s * .7; lump(.13, 0xffd029, x, .92, z + .1).scale.set(.8, 1.8, .8); lump(.09, 0xe8d98a, x, 1.42, z); }),
+      () => rows(4, (x, z) => { lump(.23, 0xd8933c, x, .24, z); lump(.12, 0xf0c98a, x, .42, z); for (const s of [-.5, 0, .5]) stick(.035, .55, 0x57a83c, x + s * .14, z).rotation.z = -s * .6; }),
+      () => rows(7, (x, z) => { stick(.035, .7, 0xd9b44a, x, z); lump(.09, 0xf2cf55, x, .86, z).scale.set(.8, 1.9, .8); }),
+      () => rows(5, (x, z) => { lump(.14, 0xff7a1a, x, .16, z); for (const s of [-1, 0, 1]) stick(.04, .42, 0x45a03a, x + s * .07, z, .01).rotation.z = -s * .5; }),
+      () => rows(3, (x, z, n) => { lump(.46, n % 2 ? 0xff8c1a : 0xf07010, x, .4, z).scale.set(1, .8, 1); stick(.06, .25, 0x4f7a2a, x, z).position.y = .83; lump(.2, 0x3f8f36, x + .45, .16, z + .3).scale.set(1.5, .4, 1); }),
+      () => rows(3, (x, z) => { stick(.06, 1.3, 0x4f9a35, x, z); lump(.36, 0xffc91f, x, 1.45, z).scale.set(1, 1, .3); lump(.18, 0x6b3f1c, x, 1.45, z + .1).scale.set(1, 1, .4); lump(.2, 0x57a83c, x + .22, .7, z).scale.set(1.4, .3, .8); }),
+      () => rows(4, (x, z) => { lump(.28, 0x3c9447, x, .18, z).scale.set(1, .55, 1); for (const [a, b] of [[.2, .16], [-.2, .2], [.04, -.24]]) lump(.09, 0xe8262f, x + a, .24, z + b); }),
+      () => rows(4, (x, z) => { lump(.3, 0x8fd45a, x, .27, z).scale.set(1, .75, 1); lump(.17, 0xc5ee8a, x, .46, z); }),
+    ][v]();
+    return g;
+  },
   house: v => {
     const g = new THREE.Group(), c = HOUSE[v];
     box(g, 2.4, 1.7, 2, c, 0, .85, 0);
@@ -377,7 +417,10 @@ const ROCKS = [
   [0xb5523b, 0xd0745a, 0x8c3b2a, 0x5aa845], // roter Fels
   [0x6f6a66, 0x8e8781, 0x55504d, 0xf4f8fb], // dunkler Fels mit Schnee
 ];
-const VARIANTS = { tree: 3, house: 3, station: 1, wagon: 3, animal: 3, person: 3, tunnel: 4, fence: 1, balloon: 3 };
+const VARIANTS = { tree: 3, house: 3, station: 1, wagon: 3, animal: 3, person: 3, tunnel: 4, fence: 1, balloon: 3, farm: 3, field: 9 };
+const CROPS = ['Ein Kartoffelfeld.', 'Ein Maisfeld.', 'Ein Zwiebelfeld.', 'Ein Weizenfeld.', 'Karotten.', 'Kürbisse.', 'Sonnenblumen.', 'Erdbeeren.', 'Salat.'];
+let crop = 0; // zuletzt gewaehlte Sorte: beim Ziehen wird damit weitergemalt
+const hasFarm = () => [...things.values()].some(o => o.type === 'farm');
 
 /* ---------- Fluss und Bruecke ---------- */
 const BRIDGE = 0; // Bruecken bleiben eben, dafuer liegt das Wasser tiefer
@@ -653,12 +696,12 @@ function redraw(k) {
     } else m = BUILD[o.type](o.variant);
     m.position.set(wx(o.x), 0, wz(o.y));
     if (upright) m.rotation.y = Math.PI / 2;
-    if (['house', 'wagon', 'station'].includes(o.type)) m.rotation.y = turned(facing(o));
+    if (['house', 'wagon', 'station', 'farm'].includes(o.type)) m.rotation.y = turned(facing(o));
     if (o.type === 'station') {
       // Bahnsteig dreht sich zum Gleis; drei Plaetze fuer wartende Figuren
       m.userData.people = [0, 1, 2].map(i => { const p = anyPerson(.85); p.position.set((i - 1) * 1.05, .4, .85); dress(p, waitingList(k, o)[i]); m.add(p); return p; });
     }
-    if (['tree', 'house', 'fence', 'tunnel'].includes(o.type)) bake(m);
+    if (['tree', 'house', 'fence', 'tunnel', 'farm', 'field'].includes(o.type)) bake(m);
     if (o.climb !== undefined) { // erst nach dem Backen: das Kind bewegt sich
       const kid = person([0xe8443a, 0x2f7fe0, 0x35a852][o.climb]); kid.scale.setScalar(.7); m.add(kid);
       // Weg nach oben als [Hoehe, Abstand von der Mitte]; am Tunnel auf der Seite ohne Gleis-Abzweig
@@ -1175,8 +1218,9 @@ function graze(dt) {
   });
 }
 // Ab und zu springt ein kleiner Fisch aus dem Fluss
-/* Boote: hoechstens eines je See oder Fluss (ab 4 Wasserfeldern), insgesamt nicht zu viele */
-const boats = [], MAX_BOATS = 4;
+/* Boote: ab 4 Wasserfeldern eines, auf grossen Seen mehr (etwa eins je 12 Felder, hoechstens 6) */
+const boats = [], MAX_BOATS = 9;
+const boatsFor = body => Math.min(6, Math.max(1, Math.round(body.size / 12)));
 function waterBodies() {
   const seen = new Set(), bodies = [];
   for (const start of water) {
@@ -1191,7 +1235,7 @@ function waterBodies() {
     }
     if (body.size >= 4) bodies.push(body);
   }
-  return bodies.sort((a, b) => b.size - a.size).slice(0, MAX_BOATS);
+  return bodies.sort((a, b) => b.size - a.size);
 }
 function makeBoat(i) {
   const g = new THREE.Group(), c = [0xd6453d, 0xffc928, 0x2f7fe0, 0xffffff][i % 4];
@@ -1230,24 +1274,31 @@ function sail(dt) {
   if (stamp !== boatStamp) { // Wasser geaendert: je Gewaesser ein Boot (vorhandene bleiben)
     boatStamp = stamp;
     const old = boats.splice(0);
-    waterBodies().forEach((body, i) => {
-      let b = old.find(o => body.has(o.from) && body.has(o.to) && boatMoves(o.from, body).includes(o.to));
-      if (b) old.splice(old.indexOf(b), 1);
-      else {
-        const open = [...body].filter(k => !tracks.has(k) && !roads.has(k) && boatMoves(k, body).length);
-        const from = open.find(k => boatMoves(k, body).length === 1) || open[0];
-        if (!from) return;
-        b = { g: makeBoat(i), from, to: boatMoves(from, body)[0], u: 0, x: null };
-        scene.add(b.g);
+    for (const body of waterBodies()) {
+      for (let i = 0; i < boatsFor(body) && boats.length < MAX_BOATS; i++) {
+        let b = old.find(o => body.has(o.from) && body.has(o.to) && boatMoves(o.from, body).includes(o.to));
+        if (b) old.splice(old.indexOf(b), 1);
+        else {
+          const open = [...body].filter(k => !tracks.has(k) && !roads.has(k) && boatMoves(k, body).length);
+          // das erste an einem Ende, jedes weitere moeglichst weit weg von den anderen
+          const gap = k => Math.min(...boats.filter(o => o.body === body).map(o => { const p = boatPoint(k), q = boatPoint(o.from); return Math.hypot(p.x - q.x, p.z - q.z); }));
+          const from = i ? open.sort((a, c) => gap(c) - gap(a))[0] : open.find(k => boatMoves(k, body).length === 1) || open[0];
+          if (!from || (i && gap(from) < CELL)) break;
+          b = { g: makeBoat(boats.length), from, to: boatMoves(from, body)[0], u: 0, x: null };
+          scene.add(b.g);
+        }
+        b.body = body; boats.push(b);
       }
-      b.body = body; boats.push(b);
-    });
+    }
     old.forEach(o => { drop(o.g); scene.remove(o.g); });
   }
   for (const b of boats) {
     b.u += dt * .28;
     if (b.u >= 1) { // weiter geradeaus oder abbiegen, umkehren nur am Ende
-      const next = boatMoves(b.to, b.body).filter(n => n !== b.from);
+      // Felder, auf denen schon ein anderes Boot ist oder hinfaehrt, wenn moeglich meiden
+      const taken = n => boats.some(o => o !== b && (o.to === n || o.from === n));
+      const all = boatMoves(b.to, b.body).filter(n => n !== b.from), free = all.filter(n => !taken(n));
+      const next = free.length ? free : all;
       const ahead = next.find(n => { const p = boatPoint(b.from), q = boatPoint(b.to), m = boatPoint(n); return Math.abs(m.x - 2 * q.x + p.x) < .1 && Math.abs(m.z - 2 * q.z + p.z) < .1; });
       const to = ahead && Math.random() < .7 ? ahead : next[Math.floor(Math.random() * next.length)] || b.from;
       b.from = b.to; b.to = to; b.u -= 1;
@@ -1577,9 +1628,23 @@ function makeAuto(i) {
   bake(g);
   return g;
 }
+function makeTractor(i) { // mit jemandem am Steuer
+  const g = new THREE.Group(), body = new THREE.Group(), c = [0x2e9e44, 0xe8443a, 0x2f7fe0][i % 3];
+  const wheel = (r, x, z) => { for (const [rr, w, col] of [[r, .22, 0x222222], [r * .45, .24, 0xffc928]]) cyl(body, rr, w, col, x, r, z, rr, 14).rotation.z = Math.PI / 2; };
+  for (const x of [-.52, .52]) { wheel(.46, x, -.4); wheel(.26, x, .62); box(body, .24, .08, .7, c, x, .98, -.4); }
+  box(body, .7, .3, 1.55, c, 0, .55, .05); box(body, .56, .36, .72, c, 0, .84, .52); box(body, .4, .2, .06, 0x333333, 0, .82, .9);
+  cyl(body, .06, .55, 0x333333, .2, 1.25, .66); box(body, .5, .1, .35, 0x333333, 0, .74, -.55);
+  for (const x of [-.38, .38]) for (const z of [-.72, .05]) box(body, .05, 1.05, .05, 0x333333, x, 1.55, z);
+  box(body, .95, .1, 1.05, c, 0, 2.12, -.33);
+  const w = cyl(body, .17, .05, 0x333333, 0, 1.12, .1, .17, 14); w.rotation.x = -.7;
+  bake(body); g.add(body);
+  const driver = person([0x2f7fe0, 0x35a852, 0xe8443a][i % 3]); driver.scale.setScalar(.72); driver.position.set(0, .42, -.32);
+  driver.traverse(o => { if (o.name === 'arm') o.rotation.x = -1.2; }); g.add(driver);
+  return g;
+}
 function traffic(dt) {
   crossings(dt);
-  const stamp = [...roads].sort().map(k => k + ':' + [...(tracks.get(k)?.links || [])].join('')).join(';');
+  const farm = hasFarm(), stamp = farm + [...roads].sort().map(k => k + ':' + [...(tracks.get(k)?.links || [])].join('')).join(';');
   if (stamp !== roadStamp) { // Strasse geaendert: je Netz ein Auto, auf langen zwei
     roadStamp = stamp;
     const old = cabs.splice(0);
@@ -1587,12 +1652,13 @@ function traffic(dt) {
     for (const net of roadNets()) {
       const want = net.length >= 8 ? 2 : 1, ends = net.filter(k => roadNext(k).length === 1);
       for (let i = 0; i < want && cabs.length < MAX_CABS; i++, nr++) {
-        let c = old.find(o => net.includes(o.from) && net.includes(o.to) && roadNext(o.from).includes(o.to));
+        const tractor = farm && i === 0; // mit Bauernhof faehrt auf jeder Strasse zuerst ein Traktor
+        let c = old.find(o => o.tractor === tractor && net.includes(o.from) && net.includes(o.to) && roadNext(o.from).includes(o.to));
         if (c) old.splice(old.indexOf(c), 1);
         else {
           const free = net.filter(k => !tracks.has(k) && roadNext(k).length), from = i ? (ends[1] || free[free.length - 1]) : (ends[0] || free[0]);
           if (!from || !roadNext(from).length) continue;
-          c = { g: makeAuto(nr), from, to: roadNext(from)[0], u: 0, x: null, wait: 0 };
+          c = { g: tractor ? makeTractor(nr) : makeAuto(nr), tractor, from, to: roadNext(from)[0], u: 0, x: null, wait: 0 };
           scene.add(c.g);
         }
         cabs.push(c);
@@ -1617,7 +1683,7 @@ function traffic(dt) {
     const onRails = [...gates.values()].find(q => inside(c, q.p));
     if (onRails || !blocked || (c.wait > 3 && !queued)) { // auf den Schienen wird nie gewartet
       const stop = !onRails && gates.get(c.to)?.closed && c.u <= .41; // vor der Schranke halten
-      const pace = dt * .45 * (onRails?.closed ? 3.5 : 1); // Zug kommt: zuegig raeumen
+      const pace = dt * (c.tractor ? .34 : .45) * (onRails?.closed ? 3.5 : 1); // Zug kommt: zuegig raeumen
       c.u = stop ? Math.min(.4, c.u + pace) : c.u + pace;
       if (c.u >= 1) { // abbiegen, wo es abzweigt; umkehren nur am Ende
         const next = roadNext(c.to).filter(n => n !== c.from);
@@ -1679,6 +1745,7 @@ const TOOLS = [
   ['house', '🏡', 'Häuser.'], ['station', '🚉', 'Der Bahnhof. Stell ihn neben die Gleise.'],
   ['tree', '🌲', 'Bäume.'], ['animal', '🐮', 'Tiere.'], ['person', '🧒', 'Fahrgäste. Stell sie neben die Gleise oder auf den Bahnhof, dann steigen sie ein. Auf einem Baum oder Tunnel klettern sie hoch.'],
   ['wagon', '🛖', 'Der Bauwagen. Nochmal tippen, dann spielen die Kinder etwas anderes.'], ['tunnel', '🚇', 'Der Tunnel. Tippe auf ein gerades Gleis. Nochmal tippen ändert den Stein.'],
+  ['farm', '🚜', 'Der Bauernhof. Mit einem Hof fahren Traktoren auf den Straßen.'], ['field', '🌽', 'Felder. Nochmal tippen, dann wächst etwas anderes.'],
   ['fence', '<svg viewBox="0 0 64 64" fill="#a9713d"><path d="M9 14l5-7 5 7v43H9zM27 14l5-7 5 7v43H27zM45 14l5-7 5 7v43H45z"/><path d="M4 23h56v7H4zM4 41h56v7H4z"/></svg>', 'Der Zaun. Male ihn rund um die Tiere, dann laufen sie darin herum.'],
   ['balloon', '🎈', 'Der Heißluftballon. Stell ihn auf die Wiese. Beim Fahren fliegt er herum und besucht den Zug.'],
   ['water', '🌊', 'Der Fluss. Male Wasser. Ein Gleis über dem Wasser wird eine Brücke. Tippst du die Brücke mit dem Gleis an, sieht sie anders aus.'],
@@ -1879,7 +1946,7 @@ function thumb(world) { // kleines Bild der Bahn, damit man sie ohne Lesen wiede
       x.beginPath(); x.moveTo(mid(cx), midY(cy)); x.lineTo(mid(cx) + DIRS[d][0] * u / 2, midY(cy) + DIRS[d][1] * u / 2); x.stroke();
     }
   }
-  const icons = { balloon: '🎈', tree: '🌲', house: '🏡', station: '🚉', wagon: '🛖', animal: '🐮', person: '🧒', tunnel: '🚇' };
+  const icons = { balloon: '🎈', tree: '🌲', house: '🏡', station: '🚉', wagon: '🛖', animal: '🐮', person: '🧒', tunnel: '🚇', farm: '🚜', field: '🌽' };
   x.font = '16px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#000';
   for (const o of world.things) {
     const px = mid(o.x), py = midY(o.y);
@@ -2668,7 +2735,10 @@ function apply(c, dragging) {
   else if (o && o.type !== tool) { nope(c); say('Hier steht schon etwas.'); }
   else if (tool === 'balloon' && !o && [...things.values()].filter(q => q.type === 'balloon').length >= MAX_BALLOONS) { nope(c); say('Drei Ballons sind schon da.'); }
   else {
-    const variant = o && o.type === tool ? (o.variant + 1) % VARIANTS[tool] : tool === 'wagon' ? [...things.values()].filter(q => q.type === 'wagon').length % 3 : 0;
+    if (dragging && tool === 'field' && o) return;
+    let variant = o && o.type === tool ? (o.variant + 1) % VARIANTS[tool] : tool === 'wagon' ? [...things.values()].filter(q => q.type === 'wagon').length % 3 : 0;
+    if (tool === 'field') { if (o) crop = variant; else variant = crop; if (!dragging) say(CROPS[variant]); }
+    if (tool === 'farm' && !o) say(roads.size ? 'Der Bauernhof! Da kommt der Traktor.' : 'Der Bauernhof! Male eine Straße, dann fährt der Traktor.');
     put(c.x, c.y, tool, variant); if (tool === 'tree' && o?.climb !== undefined) things.get(k).climb = o.climb; redraw(k); sfx.pop(); bounce.set(k, 0);
     if (tool === 'animal') [sfx.moo, sfx.maeh, sfx.grunz][variant]();
   }
@@ -2722,7 +2792,7 @@ cv.addEventListener('pointermove', e => {
     if (p) { setPan(pan.x + down.grab.x - p.x, pan.z + down.grab.z - p.z); $('hand').classList.add('hidden'); snapCam = true; updateCamera(0); camera.updateMatrixWorld(); }
     return;
   }
-  if (!down || mode !== 'build' || !['track', 'erase', 'tunnel', 'water', 'fence', 'road'].includes(tool)) return;
+  if (!down || mode !== 'build' || !['track', 'erase', 'tunnel', 'water', 'fence', 'road', 'field'].includes(tool)) return;
   const c = cellAt(e);
   if (!c || key(c.x, c.y) === down.last) return;
   if (!down.last) { down.last = key(c.x, c.y); apply(c, true); return; }
