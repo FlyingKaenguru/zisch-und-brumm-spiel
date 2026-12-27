@@ -1542,7 +1542,7 @@ function roadMesh(x, y) {
   });
   return g;
 }
-const cabs = [], MAX_CABS = 6;
+const cabs = [], MAX_CABS = 16;
 let roadStamp = '';
 const roadNext = k => { const [x, y] = k.split(',').map(Number); return DIRS.map(([dx, dy], d) => ({ n: key(x + dx, y + dy), d })).filter(e => roads.has(e.n) && canSail(k, e.d) && canSail(e.n, e.d) && throughRoad(e.n)).map(e => e.n); };
 function throughRoad(k) { // auf Gleisen nur fahren, wenn es drueben weitergeht (sonst muesste man dort wenden)
@@ -1645,20 +1645,23 @@ function makeTractor(i) { // mit jemandem am Steuer
 function traffic(dt) {
   crossings(dt);
   const farm = hasFarm(), stamp = farm + [...roads].sort().map(k => k + ':' + [...(tracks.get(k)?.links || [])].join('')).join(';');
-  if (stamp !== roadStamp) { // Strasse geaendert: je Netz ein Auto, auf langen zwei
+  if (stamp !== roadStamp) { // Strasse geaendert: je laenger das Netz, desto mehr Fahrzeuge
     roadStamp = stamp;
     const old = cabs.splice(0);
     let nr = 0;
     for (const net of roadNets()) {
-      const want = net.length >= 8 ? 2 : 1, ends = net.filter(k => roadNext(k).length === 1);
+      const want = Math.min(10, Math.ceil(net.length / 2));
       for (let i = 0; i < want && cabs.length < MAX_CABS; i++, nr++) {
-        const tractor = farm && i === 0; // mit Bauernhof faehrt auf jeder Strasse zuerst ein Traktor
+        const tractor = farm && i % 2 === 0; // mit Bauernhof ist jedes zweite Fahrzeug ein Traktor
         let c = old.find(o => o.tractor === tractor && net.includes(o.from) && net.includes(o.to) && roadNext(o.from).includes(o.to));
         if (c) old.splice(old.indexOf(c), 1);
         else {
-          const free = net.filter(k => !tracks.has(k) && roadNext(k).length), from = i ? (ends[1] || free[free.length - 1]) : (ends[0] || free[0]);
-          if (!from || !roadNext(from).length) continue;
-          c = { g: tractor ? makeTractor(nr) : makeAuto(nr), tractor, from, to: roadNext(from)[0], u: 0, x: null, wait: 0 };
+          // verteilt ueber das Netz starten, nie dort, wo schon eins faehrt
+          const taken = [...cabs, ...old].flatMap(o => [o.from, o.to]);
+          const free = net.filter(k => !tracks.has(k) && roadNext(k).length && !taken.includes(k));
+          const from = free[Math.floor((i + .5) / want * free.length)];
+          if (!from) continue;
+          c = { g: tractor ? makeTractor(nr) : makeAuto(nr), tractor, from, to: roadNext(from)[i % roadNext(from).length], u: 0, x: null, wait: 0 };
           scene.add(c.g);
         }
         cabs.push(c);
