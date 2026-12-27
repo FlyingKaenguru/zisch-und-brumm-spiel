@@ -709,6 +709,9 @@ function redraw(k) {
       const way = rock ? [[0, 2.95], [2.6, 2.85], [4.2, 2.1], [5, .7]] : [[0, 1.35], [2.4, .9]];
       m.userData.climber = { kid, way, side, t: (o.x * 3 + o.y * 5) % 11 }; climb(m.userData.climber, 0);
     }
+    if (o.type === 'field') { // auch erst nach dem Backen: auf jedem Feld arbeitet jemand
+      m.userData.worker = makeWorker(o); m.add(m.userData.worker.man); work(m.userData.worker, 0);
+    }
     g.add(m); g.userData.model = m;
   }
   world.add(g); objMap.set(k, g);
@@ -722,6 +725,37 @@ function climb(c, dt) {
   const out = c.side > 0 ? 0 : Math.PI, moving = t < 5 || (t >= 8 && t < 11);
   c.kid.rotation.set(0, moving ? out + Math.PI : out, 0); // beim Klettern schaut es zum Baum oder Fels
   c.kid.traverse(o => { if (o.name === 'arm') o.rotation.z = o.userData.side * (moving ? 2.5 + Math.sin(t * 9) * .4 * o.userData.side : top ? 2.5 + Math.sin(t * 10) * .35 : .3); });
+}
+// Feldarbeit: mit Strohhut in einer Furche hin und her, abwechselnd ernten, hacken, saeen
+function makeWorker(o) {
+  const man = person([0xe8443a, 0x2f7fe0, 0x35a852][(o.x + 2 * o.y) % 3]); man.scale.setScalar(.8); man.rotation.order = 'YXZ';
+  const hat = new THREE.Group(); cyl(hat, .5, .06, 0xe8c872, 0, 1.73, 0, .5, 16); cyl(hat, .28, .24, 0xe8c872, 0, 1.87, 0, .2, 16); bake(hat); man.add(hat);
+  const basket = new THREE.Group(); cyl(basket, .2, .28, 0x9a6a35, 0, .72, .48, .28, 10); // Ernte
+  for (const [x, z] of [[-.1, .42], [.1, .5], [0, .58]]) ball(basket, .1, 0xff8c1a, x, .9, z);
+  const hoe = new THREE.Group(), stiel = cyl(hoe, .04, 1.3, 0x7a4f28, .2, .68, .52, .04, 6); stiel.rotation.x = -.6; // Hacke
+  box(hoe, .34, .07, .22, 0x6d7580, .2, .12, .93);
+  const seeds = new THREE.Group(); box(seeds, .34, .34, .24, 0xd9c28f, -.3, .72, .3); // Saatbeutel
+  const corns = new THREE.Group(); for (let i = 0; i < 7; i++) ball(corns, .055, 0xffe27a, (i % 3 - 1) * .14, 0, (i % 4) * .11);
+  bake(basket); bake(hoe); bake(seeds); seeds.add(corns); man.add(basket, hoe, seeds);
+  const gap = [.97, .97, .97, 1.21, 1.09, .72, .72, .97, .97][o.variant]; // zwischen den Pflanzenreihen
+  return { man, jobs: [basket, hoe, seeds], corns, gap, t: (o.x * 7 + o.y * 13) % 54 };
+}
+function work(w, dt) {
+  w.t = (w.t + dt) % 54;
+  const job = Math.floor(w.t / 6) % 3, leg = w.t % 6, forth = Math.floor(w.t / 6) % 2 === 0;
+  const walking = leg % 2 < 1.1, done = Math.floor(leg / 2) * 1.1 + Math.min(leg % 2, 1.1), u = done / 3.3; // gehen, arbeiten, gehen ...
+  w.man.position.set((forth ? u : 1 - u) * 2.8 - 1.4, .08 + (walking ? Math.abs(Math.sin(w.t * 9)) * .07 : 0), w.gap);
+  const busy = walking ? 0 : Math.sin((leg % 2 - 1.1) / .9 * Math.PI);
+  w.man.rotation.set(busy * [.7, .3, .1][job], forth ? Math.PI / 2 : -Math.PI / 2, 0);
+  w.jobs.forEach((j, i) => j.visible = i === job);
+  w.corns.visible = job === 2 && !walking;
+  w.corns.position.set(.3, .9 - (leg % 2 - 1.1) % .45 * 1.8, .45);
+  w.man.traverse(o => {
+    if (o.name !== 'arm') return;
+    const side = o.userData.side;
+    o.rotation.z = side * .25;
+    o.rotation.x = job === 2 ? (side > 0 && !walking ? -1.3 - Math.sin(w.t * 11) * .7 : -.2) : job === 1 ? -.9 - busy * Math.sin(w.t * 12) * .5 : -1.1 - busy * .5;
+  });
 }
 // Liegt in Richtung d ein verbundenes Gleis mit Tunnel?
 function joins(o, d) {
@@ -2841,7 +2875,7 @@ function tick(dt) {
   if (flashT > 0 && (flashT -= dt) <= 0) flashMesh.visible = false;
   if (linksDirty && !shunt) drawFeeder();
   step(dt); updateCamera(dt); driveButtons(); flyStep(dt);
-  objMap.forEach(g => { const c = g.userData.model?.userData.climber; if (c) climb(c, dt); });
+  objMap.forEach(g => { const c = g.userData.model?.userData.climber; if (c) climb(c, dt); const w = g.userData.model?.userData.worker; if (w) work(w, dt); });
   for (let i = puffs.length - 1; i >= 0; i--) {
     const p = puffs[i]; p.life -= dt; p.m.position.y += dt * 1.4; p.m.scale.setScalar(2 - p.life); p.m.visible = camMode !== 0;
     if (p.life <= 0) { scene.remove(p.m); puffs.splice(i, 1); }
