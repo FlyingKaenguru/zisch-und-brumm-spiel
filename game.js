@@ -2102,7 +2102,7 @@ function choose(id) {
   audio(); sfx.pop();
   $('start').classList.add('hidden'); $('top').classList.remove('hidden');
   slot = id;
-  loadPreset(id); // jede Karte beginnt frisch
+  laid = null; loadPreset(id); // jede Karte beginnt frisch
   base = worldJson();
   pan.set(0, 0, 0);
   selectTool('track');
@@ -2282,7 +2282,7 @@ function adoptOld() { // frueher automatisch gespeicherte Eigenbau-Bahn einmalig
 }
 function openVariant(v) {
   $('saved').classList.add('hidden'); $('start').classList.add('hidden'); $('top').classList.remove('hidden');
-  slot = v.id; pan.set(0, 0, 0); load(v.world); base = worldJson(); redrawAll(); resetRiders(); lastPlaced = null; selectTool('track'); snapCam = true;
+  slot = v.id; pan.set(0, 0, 0); load(v.world); laid = null; base = worldJson(); redrawAll(); resetRiders(); lastPlaced = null; selectTool('track'); snapCam = true;
   sfx.pop(); startDrive(); say('Deine Bahn! Drück den grünen Knopf!');
 }
 function removeVariant(id) {
@@ -2603,8 +2603,27 @@ function drawDepot(moving = fleet.active) {
   });
 }
 // Kuerzester Weg ueber freie Felder von jedem Abstellgleis zur Strecke
+// Einmal verlegt, bleibt das Anschlussgleis liegen, solange es noch passt; Strassen bekommen nur eine Schranke
+let laid = null; // { cells, join: Feld, from }
+function stillFits(goal) {
+  const t = laid && tracks.get(laid.join);
+  if (!t || roads.has(laid.join) || !goal.includes(t)) return false;
+  return laid.cells.every((c, i) => {
+    const k = key(c.x, c.y);
+    if (tracks.has(k) || things.has(k)) return false;
+    return !roads.has(k) || (c.in === opp(c.out) && !water.has(k) && underRoad(k, c.out) && !(i && roads.has(key(laid.cells[i - 1].x, laid.cells[i - 1].y))));
+  });
+}
 function feederRoute() {
-  const goal = longest(), dist = new Map(), next = new Map(), todo = [];
+  const goal = longest();
+  if (stillFits(goal)) return { cells: laid.cells, join: tracks.get(laid.join), from: laid.from };
+  const route = findRoute(goal);
+  if (route) laid = { cells: route.cells, join: key(route.join.x, route.join.y), from: route.from };
+  return route;
+}
+function findRoute(goal) {
+  const old = new Set((laid?.cells || []).map(c => key(c.x, c.y))), // neu verlegen: moeglichst auf dem alten Weg
+   dist = new Map(), next = new Map(), todo = [];
   goal.filter(t => !roads.has(key(t.x, t.y))).forEach(t => { dist.set(key(t.x, t.y), 0); todo.push(t); });
   while (todo.length) {
     todo.sort((a, b) => dist.get(key(a.x, a.y)) - dist.get(key(b.x, b.y)));
@@ -2613,12 +2632,12 @@ function feederRoute() {
       const x = c.x + dx, y = c.y + dy, k = key(x, y);
       if (x < 0 || y < 0 || x >= COLS || y >= ROWS || tracks.has(k) || things.has(k)) return;
       if (roads.has(k)) { // ueber die Strasse nur gerade und quer: gleich bis auf die andere Seite
-        const x2 = x + dx, y2 = y + dy, k2 = key(x2, y2), far = dist.get(here) + 51;
+        const x2 = x + dx, y2 = y + dy, k2 = key(x2, y2), far = dist.get(here) + (old.has(k2) ? 1 : 2);
         if (water.has(k) || !underRoad(k, d) || x2 < 0 || y2 < 0 || x2 >= COLS || y2 >= ROWS || tracks.has(k2) || things.has(k2) || roads.has(k2)) return;
         if (far < (dist.get(k2) ?? 1e9)) { dist.set(k2, far); next.set(k2, opp(d)); todo.push({ x: x2, y: y2 }); }
         return;
       }
-      const cost = dist.get(here) + (water.has(k) ? 6 : 1);
+      const cost = dist.get(here) + (water.has(k) ? 6 : 1) * (old.has(k) ? .5 : 1);
       if (cost < (dist.get(k) ?? 1e9)) { dist.set(k, cost); next.set(k, opp(d)); todo.push({ x, y }); }
     });
   }
