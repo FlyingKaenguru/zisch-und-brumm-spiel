@@ -2236,7 +2236,7 @@ function hold(el, fn) {
 let toastT;
 function toast(text) {
   $('toast').textContent = text; $('toast').classList.remove('hidden');
-  clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.add('hidden'), 2500);
+  clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.add('hidden'), Math.max(2500, text.length * 70));
 }
 const TIMES = [0, 10, 15, 20];
 function labels() {
@@ -2248,14 +2248,17 @@ function saveSettings() { try { localStorage.setItem('bahn-eltern', JSON.stringi
 try { Object.assign(settings, JSON.parse(localStorage.getItem('bahn-eltern'))); } catch {}
 labels();
 hold($('bGear'), () => $('parents').classList.remove('hidden'));
-// Vollbild: nur zeigen, wo der Browser es kann (nicht auf dem iPhone) und das Spiel nicht schon als App laeuft
+// Vollbild: Knopf immer zeigen (ausser als App vom Home-Bildschirm); wo es nicht geht (iPhone, Claude-App), erklaert er warum
 {
   const root = document.documentElement, button = $('bFull');
   const enter = root.requestFullscreen || root.webkitRequestFullscreen, leave = document.exitFullscreen || document.webkitExitFullscreen;
   const full = () => document.fullscreenElement || document.webkitFullscreenElement;
-  const can = enter && (document.fullscreenEnabled || document.webkitFullscreenEnabled) && !matchMedia('(display-mode: standalone)').matches && !navigator.standalone;
-  button.classList.toggle('hidden', !can);
-  button.onclick = () => { sfx.pop(); Promise.resolve(full() ? leave.call(document) : enter.call(root)).catch(() => {}); };
+  const can = enter && (document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  const help = () => toast(/iPhone|iPad|iPod/.test(navigator.userAgent)
+    ? 'Vollbild geht hier nicht. In Safari: Teilen, dann „Zum Home-Bildschirm“ und das Spiel von dort starten.'
+    : 'Vollbild geht hier nicht. Öffne das Spiel direkt im Browser.');
+  button.classList.toggle('hidden', matchMedia('(display-mode: standalone)').matches || !!navigator.standalone);
+  button.onclick = () => { sfx.pop(); if (!can) help(); else Promise.resolve(full() ? leave.call(document) : enter.call(root)).catch(help); };
   const shape = () => {
     button.querySelector('path').setAttribute('d', full() ? 'M9 3v6H3M21 9h-6V3M15 21v-6h6M3 15h6v6' : 'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6');
     button.setAttribute('aria-label', full() ? 'Vollbild beenden' : 'Vollbild');
