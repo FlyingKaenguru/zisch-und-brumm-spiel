@@ -63,6 +63,8 @@ const sfx = {
   },
   chuff: () => tone(90 + Math.random() * 20, .09, 'square', .05),
   yay: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .25, 'triangle', .2, i * .13)),
+  roar: () => { tone(130, .7, 'sawtooth', .16, 0, 60); tone(98, .8, 'square', .07, .05, 45); },
+  hoot: () => { tone(170, .5, 'sine', .22, 0, 260); tone(260, .7, 'sine', .18, .45, 150); },
   moo: () => tone(160, .8, 'sawtooth', .12, 0, 110),
   maeh: () => [0, .09, .18, .27, .36].forEach(d => tone(420, .08, 'sawtooth', .08, d)),
   grunz: () => { tone(210, .14, 'sawtooth', .13, 0, 120); tone(230, .2, 'sawtooth', .13, .2, 110); },
@@ -246,6 +248,37 @@ function person(color) {
 }
 const raiseArms = (p, happy, t) => p.traverse(o => { if (o.name === 'arm') o.rotation.z = o.userData.side * (happy ? 2.5 + Math.sin(t * 10 + o.userData.side) * .35 : .3); });
 const HOUSE = [0xe8443a, 0x2f7fe0, 0xffc928];
+// Dinos: 3 Tyrannosaurus Rex (zwei Beine, grosses Maul), 4 Langhals, frisst Blaetter
+function dino(v) {
+  const g = new THREE.Group(), body = new THREE.Group(), legs = [], head = new THREE.Group();
+  const skin = v === 3 ? 0x5e8c31 : 0x4fa3a5, dark = v === 3 ? 0x3f6322 : 0x357a7c, belly = v === 3 ? 0xd9cf8a : 0xcfe8d8;
+  const leg = (x, y, z, w, h) => { const hip = new THREE.Group(); hip.position.set(x, y, z); box(hip, w, h, w, dark, 0, -h / 2, 0); box(hip, w * 1.5, .14, w * 1.1, dark, w * .25, -h + .07, 0); body.add(hip); legs.push(hip); };
+  const tail = (x, y, r, len, drop) => { for (let i = 0; i < 6; i++) ball(body, r * (1 - i * .14), skin, x - i * len, y - i * drop, 0); };
+  if (v === 3) {
+    ball(body, .68, skin, 0, 1.45, 0).scale.set(1.3, 1, .9); ball(body, .48, belly, .28, 1.3, 0).scale.set(1.2, 1, .95);
+    tail(-.8, 1.4, .42, .3, .08);
+    leg(-.1, 1.2, -.42, .34, 1.2); leg(-.1, 1.2, .42, .34, 1.2);
+    for (const z of [-.45, .45]) { box(body, .42, .13, .13, skin, .85, 1.38, z); box(body, .12, .24, .12, skin, 1.02, 1.28, z); } // winzige Arme
+    head.position.set(.6, 1.85, 0);
+    ball(head, .4, skin, .12, .18, 0); box(head, .55, .55, .62, skin, .4, .55, 0);
+    box(head, .55, .26, .5, skin, .9, .55, 0); box(head, .7, .14, .46, belly, .78, .22, 0); // Maul offen
+    for (let i = 0; i < 4; i++) for (const z of [-.2, .2]) { box(head, .07, .13, .06, 0xffffff, .72 + i * .13, .37, z); box(head, .06, .09, .05, 0xffffff, .76 + i * .12, .33, z * .9); }
+    for (const z of [-.33, .33]) { ball(head, .1, 0xffd93b, .52, .68, z * .96); ball(head, .055, 0x222222, .58, .69, z * 1.14); }
+    for (const [x, y] of [[-.55, 2.02], [-.15, 2.14], [.25, 2.06]]) cyl(body, .14, .26, 0xe8772e, x, y, 0, 0, 8); // Zacken
+  } else {
+    ball(body, .8, skin, 0, 1.45, 0).scale.set(1.35, .9, .95); ball(body, .6, belly, 0, 1.2, 0).scale.set(1.3, .75, 1.05);
+    tail(-1.1, 1.45, .4, .3, .14);
+    for (const x of [-.62, .62]) for (const z of [-.42, .42]) leg(x, 1.05, z, .34, 1.05);
+    for (const [x, y] of [[-.5, 2.02], [0, 2.14], [.5, 2.02]]) ball(body, .13, 0x2f6c6e, x, y, 0);
+    head.position.set(.85, 1.65, 0);
+    for (let i = 0; i < 7; i++) ball(head, .34 - i * .022, skin, i * .14, i * .27, 0); // langer Hals
+    ball(head, .3, skin, 1.08, 1.92, 0).scale.set(1.35, .9, 1);
+    for (const z of [-.24, .24]) { ball(head, .07, 0x222222, 1.2, 2, z); }
+    ball(head, .17, 0x6fbf3f, 1.5, 1.8, 0).scale.set(1, .4, .9); // ein Blatt im Maul
+  }
+  body.add(head); g.add(body); g.userData = { body, head, legs };
+  return g;
+}
 const BUILD = {
   balloon: v => { // auf der Wiese nur der Landeplatz; der Ballon selbst fliegt (siehe flyStep). Als Knopfbild: ganzer Ballon
     const g = new THREE.Group();
@@ -347,6 +380,7 @@ const BUILD = {
   },
   animal: v => {
     const g = new THREE.Group(), body = new THREE.Group();
+    if (v === 3 || v === 4) return dino(v);
     if (v === 2) { // Schwein
       const pink = 0xf4a6b4, dark = 0xd9788c;
       box(body, 1.6, .95, 1, pink, 0, .9, 0);
@@ -446,7 +480,7 @@ const ROCKS = [
   [0x6f6a66, 0x8e8781, 0x55504d, 0xf4f8fb], // dunkler Fels mit Schnee
 ];
 const TREES = ['Ein Tannenbaum.', 'Ein Laubbaum.', 'Eine dunkle Tanne.', 'Ein Apfelbaum.', 'Ein Kirschbaum.', 'Ein Schokoladenbaum! Mmmh.', 'Eine Palme am Strand!'];
-const VARIANTS = { tree: 6, house: 3, station: 1, wagon: 3, animal: 3, person: 3, tunnel: 4, fence: 1, balloon: 3, farm: 3, field: 9 };
+const VARIANTS = { tree: 6, house: 3, station: 1, wagon: 3, animal: 5, person: 3, tunnel: 4, fence: 1, balloon: 3, farm: 3, field: 9 };
 const CROPS = ['Ein Kartoffelfeld.', 'Ein Maisfeld.', 'Ein Zwiebelfeld.', 'Ein Weizenfeld.', 'Karotten.', 'Kürbisse.', 'Sonnenblumen.', 'Erdbeeren.', 'Salat.'];
 let crop = 0; // zuletzt gewaehlte Sorte: beim Ziehen wird damit weitergemalt
 const hasFarm = () => [...things.values()].some(o => o.type === 'farm');
@@ -1399,7 +1433,7 @@ function graze(dt) {
     m.position.set(a.x, 0, a.z); m.rotation.y = a.rot;
     // Zug faehrt vorbei: Kopf hoch, Freudenhuepfer, Muh / Maeh / Grunz
     if (head && Math.hypot(head.x - m.position.x, head.z - m.position.z) < 9) {
-      if (a.call <= 0 && lastCall <= 0) { a.call = 9; lastCall = 2.5; a.hop = 1; [sfx.moo, sfx.maeh, sfx.grunz][o.variant](); }
+      if (a.call <= 0 && lastCall <= 0) { a.call = 9; lastCall = 2.5; a.hop = 1; [sfx.moo, sfx.maeh, sfx.grunz, sfx.roar, sfx.hoot][o.variant](); }
     }
     if (a.hop > 0) { a.hop -= dt; hop = Math.abs(Math.sin(a.hop * Math.PI * 3)) * .4; nod = .45; }
     body.position.y = Math.abs(step) * .08 + hop;
@@ -2017,7 +2051,7 @@ for (const [id, icon, text] of TOOLS) {
 const picked = {}; // ausgesuchte Sorte je Bauteil; ohne Auswahl gilt wie bisher "nochmal tippen"
 const SORTS = {
   house: ['Ein rotes Haus.', 'Ein blaues Haus.', 'Ein gelbes Haus.'],
-  tree: TREES, animal: ['Eine Kuh.', 'Ein Schaf.', 'Ein Schwein.'], person: ['Ein Kind in Rot.', 'Ein Kind in Blau.', 'Ein Kind in Grün.'],
+  tree: TREES, animal: ['Eine Kuh.', 'Ein Schaf.', 'Ein Schwein.', 'Ein Tyrannosaurus Rex!', 'Ein Langhals. Der frisst nur Pflanzen.'], person: ['Ein Kind in Rot.', 'Ein Kind in Blau.', 'Ein Kind in Grün.'],
   wagon: ['Der Bauwagen. Spiel eins.', 'Der Bauwagen. Spiel zwei.', 'Der Bauwagen. Spiel drei.'],
   tunnel: ['Grauer Stein.', 'Sandstein.', 'Roter Fels.', 'Ein Berg mit Schnee.'],
   farm: ['Die Scheune.', 'Das Bauernhaus.', 'Der Stall.'], field: CROPS,
@@ -3088,7 +3122,7 @@ function apply(c, dragging) {
     if (tool === 'field') { if (o) { variant = picked.field !== undefined && o.variant !== crop ? crop : variant; crop = variant; } else variant = crop; if (!dragging) say(CROPS[variant]); }
     if (tool === 'farm' && !o) say(roads.size ? 'Der Bauernhof! Da kommt der Traktor.' : 'Der Bauernhof! Male eine Straße, dann fährt der Traktor.');
     put(c.x, c.y, tool, variant); if (tool === 'tree' && o?.climb !== undefined) things.get(k).climb = o.climb; redraw(k); sfx.pop(); bounce.set(k, 0);
-    if (tool === 'animal') [sfx.moo, sfx.maeh, sfx.grunz][variant]();
+    if (tool === 'animal') [sfx.moo, sfx.maeh, sfx.grunz, sfx.roar, sfx.hoot][variant]();
   }
   save();
 }
@@ -3115,7 +3149,7 @@ function tapWorld(down) { // Antippen waehrend der Fahrt
     const o = things.get(down.last);
     if (isMouth(t)) return turnMouth(t);
     if (onBridge(t)) return nextBridge(t);
-    if (o?.type === 'animal') { [sfx.moo, sfx.maeh, sfx.grunz][o.variant](); say(['Eine Kuh! Muh!', 'Ein Schaf! Mäh!', 'Ein Schwein! Grunz!'][o.variant]); bounce.set(down.last, 0); }
+    if (o?.type === 'animal') { [sfx.moo, sfx.maeh, sfx.grunz, sfx.roar, sfx.hoot][o.variant](); say(['Eine Kuh! Muh!', 'Ein Schaf! Mäh!', 'Ein Schwein! Grunz!', 'Ein Tyrannosaurus Rex! Roaar!', 'Ein Langhals! Er frisst Blätter.'][o.variant]); bounce.set(down.last, 0); }
     else if (o) { sfx.pop(); bounce.set(down.last, 0); }
 }
 cv.addEventListener('pointerup', e => {
