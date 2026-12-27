@@ -647,6 +647,7 @@ function redraw(k) {
       const side = upright ? [[1, 1], [3, -1]] : [[2, 1], [0, -1]];
       const open = side.filter(([d]) => t?.links.has(d) || (feederAt?.k === k && feederAt.from === d)).map(e => e[1]);
       m = BUILD.tunnel(o.variant, joins(o, a), joins(o, b), open);
+      m.userData.open = open;
     } else if (o.type === 'fence') {
       m = BUILD.fence(0, [0, 1, 2, 3].filter(d => things.get(key(o.x + DIRS[d][0], o.y + DIRS[d][1]))?.type === 'fence'));
     } else m = BUILD[o.type](o.variant);
@@ -658,9 +659,26 @@ function redraw(k) {
       m.userData.people = [0, 1, 2].map(i => { const p = anyPerson(.85); p.position.set((i - 1) * 1.05, .4, .85); dress(p, waitingList(k, o)[i]); m.add(p); return p; });
     }
     if (['tree', 'house', 'fence', 'tunnel'].includes(o.type)) bake(m);
+    if (o.climb !== undefined) { // erst nach dem Backen: das Kind bewegt sich
+      const kid = person([0xe8443a, 0x2f7fe0, 0x35a852][o.climb]); kid.scale.setScalar(.7); m.add(kid);
+      // Weg nach oben als [Hoehe, Abstand von der Mitte]; am Tunnel auf der Seite ohne Gleis-Abzweig
+      const rock = o.type === 'tunnel', side = rock && m.userData.open?.includes(1) ? -1 : 1;
+      const way = rock ? [[0, 2.95], [2.6, 2.85], [4.2, 2.1], [5, .7]] : [[0, 1.35], [2.4, .9]];
+      m.userData.climber = { kid, way, side, t: (o.x * 3 + o.y * 5) % 11 }; climb(m.userData.climber, 0);
+    }
     g.add(m); g.userData.model = m;
   }
   world.add(g); objMap.set(k, g);
+}
+// Hochklettern, oben umdrehen und winken, wieder herunter, kurz verschnaufen
+function climb(c, dt) {
+  c.t = (c.t + dt) % 12;
+  const t = c.t, u = t < 5 ? t / 5 : t < 8 ? 1 : t < 11 ? (11 - t) / 3 : 0, top = t >= 5 && t < 8;
+  const n = c.way.length - 1, i = Math.min(n - 1, Math.floor(u * n)), f = u * n - i, [a, b] = [c.way[i], c.way[i + 1]];
+  c.kid.position.set(0, a[0] + (b[0] - a[0]) * f, c.side * (a[1] + (b[1] - a[1]) * f));
+  const out = c.side > 0 ? 0 : Math.PI, moving = t < 5 || (t >= 8 && t < 11);
+  c.kid.rotation.set(0, moving ? out + Math.PI : out, 0); // beim Klettern schaut es zum Baum oder Fels
+  c.kid.traverse(o => { if (o.name === 'arm') o.rotation.z = o.userData.side * (moving ? 2.5 + Math.sin(t * 9) * .4 * o.userData.side : top ? 2.5 + Math.sin(t * 10) * .35 : .3); });
 }
 // Liegt in Richtung d ein verbundenes Gleis mit Tunnel?
 function joins(o, d) {
@@ -1659,7 +1677,7 @@ function loadPreset(id) {
 const TOOLS = [
   ['track', '🛤️', 'Gleise. Tippe auf die Wiese.'],
   ['house', '🏡', 'Häuser.'], ['station', '🚉', 'Der Bahnhof. Stell ihn neben die Gleise.'],
-  ['tree', '🌲', 'Bäume.'], ['animal', '🐮', 'Tiere.'], ['person', '🧒', 'Fahrgäste. Stell sie neben die Gleise oder auf den Bahnhof, dann steigen sie ein.'],
+  ['tree', '🌲', 'Bäume.'], ['animal', '🐮', 'Tiere.'], ['person', '🧒', 'Fahrgäste. Stell sie neben die Gleise oder auf den Bahnhof, dann steigen sie ein. Auf einem Baum oder Tunnel klettern sie hoch.'],
   ['wagon', '🛖', 'Der Bauwagen. Nochmal tippen, dann spielen die Kinder etwas anderes.'], ['tunnel', '🚇', 'Der Tunnel. Tippe auf ein gerades Gleis. Nochmal tippen ändert den Stein.'],
   ['fence', '<svg viewBox="0 0 64 64" fill="#a9713d"><path d="M9 14l5-7 5 7v43H9zM27 14l5-7 5 7v43H27zM45 14l5-7 5 7v43H45z"/><path d="M4 23h56v7H4zM4 41h56v7H4z"/></svg>', 'Der Zaun. Male ihn rund um die Tiere, dann laufen sie darin herum.'],
   ['balloon', '🎈', 'Der Heißluftballon. Stell ihn auf die Wiese. Beim Fahren fliegt er herum und besucht den Zug.'],
@@ -2590,7 +2608,7 @@ function paintTunnel(x, y, v) {
     const n = things.get(key(o.x + DIRS[d][0], o.y + DIRS[d][1]));
     if (n && !seen.has(n) && joins(o, d)) { seen.add(n); todo.push(n); }
   }
-  todo.forEach(o => put(o.x, o.y, 'tunnel', v));
+  todo.forEach(o => o.variant = v);
   todo.forEach(o => redrawAround(o.x, o.y));
 }
 function apply(c, dragging) {
@@ -2600,6 +2618,12 @@ function apply(c, dragging) {
   if (tool === 'erase') {
     const stray = !o && !t && !water.has(k) && !roads.has(k) && strayAt(k);
     if (stray ? erase(stray.x, stray.y) : erase(c.x, c.y)) sfx.off();
+  }
+  else if (tool === 'person' && (o?.type === 'tree' || o?.type === 'tunnel')) { // hinaufklettern: rot, blau, gruen, wieder weg
+    if (dragging) return;
+    if (o.climb === 2) delete o.climb; else o.climb = (o.climb ?? -1) + 1;
+    redraw(k); sfx.pop(); bounce.set(k, 0);
+    if (o.climb !== undefined) say(o.type === 'tree' ? 'Da klettert jemand auf den Baum!' : 'Da klettert jemand auf den Felsen!');
   }
   else if (tool === 'person' && o?.type === 'station') {
     if (dragging) return;
@@ -2645,7 +2669,7 @@ function apply(c, dragging) {
   else if (tool === 'balloon' && !o && [...things.values()].filter(q => q.type === 'balloon').length >= MAX_BALLOONS) { nope(c); say('Drei Ballons sind schon da.'); }
   else {
     const variant = o && o.type === tool ? (o.variant + 1) % VARIANTS[tool] : tool === 'wagon' ? [...things.values()].filter(q => q.type === 'wagon').length % 3 : 0;
-    put(c.x, c.y, tool, variant); redraw(k); sfx.pop(); bounce.set(k, 0);
+    put(c.x, c.y, tool, variant); if (tool === 'tree' && o?.climb !== undefined) things.get(k).climb = o.climb; redraw(k); sfx.pop(); bounce.set(k, 0);
     if (tool === 'animal') [sfx.moo, sfx.maeh, sfx.grunz][variant]();
   }
   save();
@@ -2744,6 +2768,7 @@ function tick(dt) {
   if (flashT > 0 && (flashT -= dt) <= 0) flashMesh.visible = false;
   if (linksDirty && !shunt) drawFeeder();
   step(dt); updateCamera(dt); driveButtons(); flyStep(dt);
+  objMap.forEach(g => { const c = g.userData.model?.userData.climber; if (c) climb(c, dt); });
   for (let i = puffs.length - 1; i >= 0; i--) {
     const p = puffs[i]; p.life -= dt; p.m.position.y += dt * 1.4; p.m.scale.setScalar(2 - p.life); p.m.visible = camMode !== 0;
     if (p.life <= 0) { scene.remove(p.m); puffs.splice(i, 1); }
