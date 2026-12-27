@@ -184,8 +184,34 @@ bake(clouds, false);
 function tree(v) {
   const g = new THREE.Group();
   cyl(g, .25, 1, 0x8a5a33, 0, .5, 0);
-  if (v === 1) { ball(g, 1.05, 0x3f9b3c, 0, 1.8, 0); ball(g, .7, 0x4fb34a, .5, 2.3, .2); }
+  if (v >= 3) { // 3 Apfel, 4 Kirsche, 5 Schokolade: runde Krone mit etwas zum Pfluecken
+    const leaf = [0x57ad3f, 0x3f9b3c, 0x6b3f22][v - 3], puffs = [[0, 1.95, 0, 1.1], [.55, 2.4, .2, .65], [-.55, 2.3, -.15, .65]];
+    for (const [x, y, z, r] of puffs) ball(g, r, leaf, x, y, z);
+    for (let i = 0; i < 14; i++) { // rundum auf der Krone verteilt, auch oben (Blick von oben)
+      const up = 1 - (i + .5) / 14 * 1.5, a = i * 2.4, flat = Math.sqrt(1 - up * up), R = 1.13;
+      const x = Math.cos(a) * flat * R, y = 1.95 + up * R, z = Math.sin(a) * flat * R;
+      if (v === 3) { ball(g, .19, 0xe3262f, x, y, z); box(g, .04, .14, .04, 0x5a3a1c, x, y + .2, z); }
+      if (v === 4) { for (const d of [-.11, .11]) ball(g, .12, 0xb3123f, x + d, y - .05, z); box(g, .24, .03, .03, 0x3f7a2a, x, y + .11, z); }
+      if (v === 5) { const t = new THREE.Group(); box(t, .3, .42, .1, 0x8a4f26); for (const dx of [-.07, .07]) for (const dy of [-.11, 0, .11]) box(t, .09, .07, .04, 0xa9693a, dx, dy, .06); box(t, .32, .16, .13, 0xd93a5c, 0, -.16, 0); t.position.set(x, y, z); t.lookAt(x * 2, 1.95 + up * R * 2, z * 2); g.add(t); }
+    }
+  }
+  else if (v === 1) { ball(g, 1.05, 0x3f9b3c, 0, 1.8, 0); ball(g, .7, 0x4fb34a, .5, 2.3, .2); }
   else [[1.2, 1.4, 1.5], [.95, 1.2, 2.2], [.65, 1, 2.9]].forEach(([r, h, y]) => cyl(g, r, h, v === 2 ? 0x2f7d4f : 0x3c9447, 0, y, 0, 0, 10));
+  return g;
+}
+// Palme (Variante 6): gibt es nur am Wasser, mit Strand drumherum
+const atWater = (x, y) => DIRS.some(([dx, dy]) => water.has(key(x + dx, y + dy)));
+function palm(dry) {
+  const g = new THREE.Group(), SAND = 0xf2d98d;
+  box(g, 3.96, .03, 3.96, SAND, 0, .02, 0);
+  for (const [dx, dz] of dry) for (const [off, r] of [[-1.15, .55], [.05, .8], [1.2, .5]]) cyl(g, r, .022, SAND, dx * 1.9 + dz * off, .012, dz * 1.9 + dx * off, r, 14); // Sand laeuft ins Gras aus
+  for (let i = 0; i < 6; i++) cyl(g, .25 - i * .014, .55, i % 2 ? 0x9a6b3c : 0xb07d47, i * i * .022, .27 + i * .5, 0, .2 - i * .014, 9).rotation.z = -i * .075; // krummer Stamm
+  const top = new THREE.Group(); top.position.set(.62, 3.05, 0); g.add(top);
+  for (let i = 0; i < 7; i++) { const w = new THREE.Group(); w.rotation.y = i / 7 * Math.PI * 2; top.add(w); // Wedel: innen hoch, aussen haengend
+    ball(w, .5, i % 2 ? 0x2f9e44 : 0x46b552, .55, .12, 0).scale.set(1.4, .16, .55); const tip = ball(w, .45, i % 2 ? 0x2f9e44 : 0x46b552, 1.45, -.12, 0); tip.scale.set(1.3, .13, .4); tip.rotation.z = -.5; }
+  for (const [x, z] of [[.2, .2], [-.22, .1], [.02, -.24]]) ball(top, .19, 0x6b4322, x, -.18, z); // Kokosnuesse
+  ball(g, .28, 0xffffff, -1.1, .3, 1); ball(g, .2, 0xe8443a, -1.1, .42, 1.02); // Wasserball
+  for (const [x, z] of [[1.2, 1.1], [-.9, -1.2], [1.4, -.6]]) ball(g, .13, 0xff9a8a, x, .06, z).scale.set(1, .4, 1); // Muscheln
   return g;
 }
 // Haut und Frisur gehoeren zur Kleiderfarbe: so erkennt man dieselbe Figur ueberall wieder
@@ -417,7 +443,8 @@ const ROCKS = [
   [0xb5523b, 0xd0745a, 0x8c3b2a, 0x5aa845], // roter Fels
   [0x6f6a66, 0x8e8781, 0x55504d, 0xf4f8fb], // dunkler Fels mit Schnee
 ];
-const VARIANTS = { tree: 3, house: 3, station: 1, wagon: 3, animal: 3, person: 3, tunnel: 4, fence: 1, balloon: 3, farm: 3, field: 9 };
+const TREES = ['Ein Tannenbaum.', 'Ein Laubbaum.', 'Eine dunkle Tanne.', 'Ein Apfelbaum.', 'Ein Kirschbaum.', 'Ein Schokoladenbaum! Mmmh.', 'Eine Palme am Strand!'];
+const VARIANTS = { tree: 6, house: 3, station: 1, wagon: 3, animal: 3, person: 3, tunnel: 4, fence: 1, balloon: 3, farm: 3, field: 9 };
 const CROPS = ['Ein Kartoffelfeld.', 'Ein Maisfeld.', 'Ein Zwiebelfeld.', 'Ein Weizenfeld.', 'Karotten.', 'Kürbisse.', 'Sonnenblumen.', 'Erdbeeren.', 'Salat.'];
 let crop = 0; // zuletzt gewaehlte Sorte: beim Ziehen wird damit weitergemalt
 const hasFarm = () => [...things.values()].some(o => o.type === 'farm');
@@ -693,7 +720,8 @@ function redraw(k) {
       m.userData.open = open;
     } else if (o.type === 'fence') {
       m = BUILD.fence(0, [0, 1, 2, 3].filter(d => things.get(key(o.x + DIRS[d][0], o.y + DIRS[d][1]))?.type === 'fence'));
-    } else m = BUILD[o.type](o.variant);
+    } else if (o.type === 'tree' && o.variant === 6) m = atWater(o.x, o.y) ? palm(DIRS.filter(([dx, dy]) => !water.has(key(o.x + dx, o.y + dy)))) : tree(1);
+    else m = BUILD[o.type](o.variant);
     m.position.set(wx(o.x), 0, wz(o.y));
     if (upright) m.rotation.y = Math.PI / 2;
     if (['house', 'wagon', 'station', 'farm'].includes(o.type)) m.rotation.y = turned(facing(o));
@@ -706,7 +734,7 @@ function redraw(k) {
       const kid = person([0xe8443a, 0x2f7fe0, 0x35a852][o.climb]); kid.scale.setScalar(.7); m.add(kid);
       // Weg nach oben als [Hoehe, Abstand von der Mitte]; am Tunnel auf der Seite ohne Gleis-Abzweig
       const rock = o.type === 'tunnel', side = rock && m.userData.open?.includes(1) ? -1 : 1;
-      const way = rock ? [[0, 2.95], [2.6, 2.85], [4.2, 2.1], [5, .7]] : [[0, 1.35], [2.4, .9]];
+      const way = rock ? [[0, 2.95], [2.6, 2.85], [4.2, 2.1], [5, .7]] : o.type === 'tree' && o.variant === 6 ? [[0, .8], [2.6, .75]] : [[0, 1.35], [2.4, .9]];
       m.userData.climber = { kid, way, side, t: (o.x * 3 + o.y * 5) % 11 }; climb(m.userData.climber, 0);
     }
     if (o.type === 'field') { // auch erst nach dem Backen: auf jedem Feld arbeitet jemand
@@ -2774,6 +2802,11 @@ function apply(c, dragging) {
   else {
     if (dragging && tool === 'field' && o) return;
     let variant = o && o.type === tool ? (o.variant + 1) % VARIANTS[tool] : tool === 'wagon' ? [...things.values()].filter(q => q.type === 'wagon').length % 3 : 0;
+    if (tool === 'tree') { // am Wasser kommt zuerst die Palme
+      const beach = atWater(c.x, c.y);
+      variant = o ? (o.variant + 1) % (beach ? 7 : 6) : beach ? 6 : 0;
+      if (o || beach) say(TREES[variant]);
+    }
     if (tool === 'field') { if (o) crop = variant; else variant = crop; if (!dragging) say(CROPS[variant]); }
     if (tool === 'farm' && !o) say(roads.size ? 'Der Bauernhof! Da kommt der Traktor.' : 'Der Bauernhof! Male eine Straße, dann fährt der Traktor.');
     put(c.x, c.y, tool, variant); if (tool === 'tree' && o?.climb !== undefined) things.get(k).climb = o.climb; redraw(k); sfx.pop(); bounce.set(k, 0);
