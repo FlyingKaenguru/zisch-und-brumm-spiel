@@ -388,7 +388,7 @@ const BUILD = {
     return g;
   },
   person: v => { const g = person([0xe8443a, 0x2f7fe0, 0x35a852][v]); g.scale.setScalar(.8); return g; },
-  tunnel: (v, plus = false, minus = false, openZ = []) => {
+  tunnel: (v, plus = false, minus = false, openZ = [], low = false) => { // low: oben fuehrt die Bruecke drueber
     const g = new THREE.Group(); // Gleis laeuft entlang x; plus/minus: dort schliesst ein weiterer Tunnel an
     const from = minus ? -H : -1.65, to = plus ? H : 1.65, [rock, light, dark, top] = ROCKS[v % ROCKS.length];
     // Fels mit rundem Bogen; side = dort zweigt ein Gleis ab (die Wand bleibt unten offen)
@@ -397,7 +397,8 @@ const BUILD = {
       const s = new THREE.Shape(), R = 1.3, O = 2.15, Y = 2.3;
       const left = open.includes(-1), right = open.includes(1); // Form-x zeigt nach -z
       s.moveTo(-O, left ? 3 : 0);
-      s.lineTo(-O, Y); s.quadraticCurveTo(-O, 4.35, -.9, 4.5); s.quadraticCurveTo(0, 4.95, .9, 4.45); s.quadraticCurveTo(O, 4.25, O, Y);
+      if (low) { s.lineTo(-O, 3.2); s.quadraticCurveTo(-O, 3.85, -1.4, 3.85); s.lineTo(1.4, 3.85); s.quadraticCurveTo(O, 3.85, O, 3.2); }
+      else { s.lineTo(-O, Y); s.quadraticCurveTo(-O, 4.35, -.9, 4.5); s.quadraticCurveTo(0, 4.95, .9, 4.45); s.quadraticCurveTo(O, 4.25, O, Y); }
       s.lineTo(O, right ? 3 : 0);
       if (right) s.lineTo(R * .7, 3.2); else { s.lineTo(R, 0); s.lineTo(R, Y); }
       if (!right) s.absarc(0, Y, R, 0, left ? Math.PI * .75 : Math.PI, false);
@@ -420,16 +421,17 @@ const BUILD = {
       if (end) continue;
       let i = 0;
       for (const y of [.3, .95, 1.6, 2.25]) for (const z of [-1.62, 1.62]) stone(x, y, z, .42, i++ % 3 ? light : dark, i);
-      for (let k = 1; k < 8; k++) { const w = Math.PI * k / 8; stone(x, 2.3 + Math.sin(w) * 1.62, Math.cos(w) * 1.62, .4, k % 2 ? light : dark, k + 3); }
+      for (let k = 1; k < 8; k++) { const w = Math.PI * k / 8; stone(x, 2.3 + Math.sin(w) * (low ? 1.25 : 1.62), Math.cos(w) * 1.62, .4, k % 2 ? light : dark, k + 3); }
     }
     for (const s of openZ) { let i = 0; for (const x of [-1.45, 1.45]) for (const y of [.35, 1.1, 1.85, 2.6]) stone(x, y, s * 2, .4, i++ % 2 ? light : dark, i); for (const x of [-.75, 0, .75]) stone(x, 3.15, s * 2.05, .42, x ? dark : light, x * 4 + 5); }
     // Felsbrocken an den Flanken und obendrauf Gruen
     [[-.8, .35, -2.1, .6], [.9, .25, 2.15, .5], [.2, .2, -2.2, .38], [-.5, .3, 2.15, .45], [.7, 4.35, -1.1, .55], [-.9, 4.3, 1.15, .45]].forEach(([x, y, z, r], i) => {
-      if (y > 1 || !openZ.includes(Math.sign(z))) stone(x, y, z, r, i % 2 ? rock : dark, i + 11);
+      if (low ? y < 1 : y > 1 || !openZ.includes(Math.sign(z))) stone(x, y, z, r, i % 2 ? rock : dark, i + 11);
     });
     // Buckel im Fels, damit es wie ein Berg aussieht und nicht wie eine Tonne
     [[-.7, 1.5, 1, .75], [.6, 2.6, 1, .85], [-.3, 3.55, 1, .7], [.8, .9, 1, .55], [.5, 1.7, -1, .8], [-.6, 2.8, -1, .85], [.4, 3.6, -1, .65], [-.9, .8, -1, .5]]
-      .forEach(([x, y, s, r], i) => { if (!openZ.includes(s)) stone(x, y, s * (y > 3 ? 1.6 : 1.9), r, i % 3 ? rock : i % 2 ? light : dark, i + 2); });
+      .forEach(([x, y, s, r], i) => { if (!openZ.includes(s) && !(low && y > 3)) stone(x, y, s * (y > 3 ? 1.6 : 1.9), r, i % 3 ? rock : i % 2 ? light : dark, i + 2); });
+    if (low) return g;
     for (const [x, z, r] of [[-.6, .5, .8], [.7, -.6, .7]]) stone(x, 4.35, z, r, rock, x * 7 + 9);
     ball(g, 1, top, -.2, 4.75, .1).scale.set(1.35, .45, 1.2);
     ball(g, .55, top, .8, 4.75, -.5); ball(g, .4, top, -1, 4.7, .8);
@@ -453,7 +455,32 @@ const hasFarm = () => [...things.values()].some(o => o.type === 'farm');
 const BRIDGE = 0; // Bruecken bleiben eben, dafuer liegt das Wasser tiefer
 const WATER = -.75;
 const smooth = u => u * u * (3 - 2 * u);
+/* Kreuzung am Tunnel: unten durch, oben drueber. cross = Achse unten (0 Nord-Sued, 1 Ost-West) */
+const RISE = 4.2, RAMP = 11;
+let rampEdges = new Map(), rampSig = ''; // Feld:Seite -> Weg bis zur Tunnelmitte, fuer die Auffahrten
+function ramps() {
+  const edge = new Map(), todo = [];
+  for (const t of tracks.values()) if (t.cross !== undefined) for (const d of t.links) if (d % 2 !== t.cross) { edge.set(key(t.x, t.y) + ':' + d, H); todo.push([t.x + DIRS[d][0], t.y + DIRS[d][1], opp(d), H]); }
+  while (todo.length) {
+    const [x, y, i, d] = todo.pop(), k = key(x, y), t = tracks.get(k);
+    if (!t || t.cross !== undefined || d >= (edge.get(k + ':' + i) ?? Infinity) || d > H + RAMP) continue;
+    edge.set(k + ':' + i, d);
+    const out = !t.sw ? [exitFor(t, i)] : i === t.sw.stem ? [...t.links].filter(o => o !== i) : [t.sw.stem];
+    for (const o of out) if (o !== null && t.links.has(o)) {
+      const d2 = d + segLen(i, o);
+      if (d2 < (edge.get(k + ':' + o) ?? Infinity)) edge.set(k + ':' + o, d2);
+      todo.push([x + DIRS[o][0], y + DIRS[o][1], opp(o), d2]);
+    }
+  }
+  rampEdges = edge;
+  const sig = [...edge].sort().join(';'), changed = sig !== rampSig;
+  rampSig = sig; return changed;
+}
 function lift(seg, t) { // Hoehe des Gleises; ueber mehrere Wasserfelder bleibt die Bruecke oben
+  const k = key(seg.x, seg.y), at = tracks.get(k);
+  if (at?.cross !== undefined && seg.in !== null) return seg.in % 2 === at.cross ? 0 : RISE;
+  const len = segLen(seg.in, seg.out), far = Math.min((rampEdges.get(k + ':' + seg.in) ?? Infinity) + t * len, (rampEdges.get(k + ':' + seg.out) ?? Infinity) + (1 - t) * len);
+  if (far < H + RAMP) { const u = Math.min(1, (H + RAMP - far) / RAMP); return RISE * (u + smooth(u)) / 2; }
   if (!water.has(key(seg.x, seg.y))) return 0;
   const edge = d => {
     if (d === null) return 0;
@@ -496,6 +523,7 @@ const branches = sw => sw.ex || [(sw.stem + 1) % 4, (sw.stem + 3) % 4];
 const canLink = (c, d) => !c.links.has(d) && (c.sw ? d === c.sw.stem || branches(c.sw).includes(d) : c.links.size < 2);
 // Wohin geht es, wenn der Zug von Seite "from" kommt? null = Ende
 function exitFor(c, from) {
+  if (c.cross !== undefined) return c.links.has(opp(from)) ? opp(from) : null;
   if (!c.sw) { const o = [...c.links].find(d => d !== from); return o === undefined ? null : o; }
   if (c.depot !== undefined && c.links.size === 3) {
     const main = [...c.links].filter(d => d !== c.depot);
@@ -606,7 +634,7 @@ function bridge(g, seg, n, type, rails) {
   for (const s of [-.55, .55]) for (let i = 0; i < N; i++) beam(g, at(i, s, .2), at(i + 1, s, .2), .14, .14, 0x5c6470);
   if (!rails) return;
   // Wo auf diesem Feld ein zweites Gleis abzweigt oder einmuendet, bleibt das Gelaender offen
-  const t = tracks.get(key(seg.x, seg.y)), dirs = [...(t?.links || [])], cross = [];
+  const t = tracks.get(key(seg.x, seg.y)), dirs = t?.cross !== undefined ? [] : [...(t?.links || [])], cross = [];
   if (feederAt?.k === key(seg.x, seg.y)) dirs.push(feederAt.from);
   for (const a of dirs) for (const b of dirs) {
     if (a >= b || (a === seg.in && b === seg.out) || (b === seg.in && a === seg.out) || dirs.length < 3) continue;
@@ -653,6 +681,7 @@ function nextBridge(t) {
 const onBridge = t => t && !t.sw && water.has(key(t.x, t.y));
 function segMesh(seg) {
   const g = new THREE.Group(), wet = water.has(key(seg.x, seg.y)), len = segLen(seg.in, seg.out), n = Math.ceil(len / .55);
+  const high = Math.max(lift(seg, 0), lift(seg, .5), lift(seg, 1)) > .03, deck = wet || high;
   for (let k = 0; k < n; k++) {
     const p = segPoint(seg, (k + .5) / n), q = segPoint(seg, Math.min(1, (k + .6) / n));
     const r = segPoint(seg, Math.max(0, (k + .4) / n));
@@ -663,16 +692,22 @@ function segMesh(seg) {
     part.rotation.x = -Math.atan((lift(seg, Math.min(1, u + .05)) - lift(seg, Math.max(0, u - .05))) / (.1 * len));
     part.rotation.y = Math.atan2(q[0] - r[0], q[1] - r[1]);
     box(part, 1.7, .12, .3, 0x9a6a3c, 0, .08, 0);
-    if (!wet) for (const x of [-.55, .55]) box(part, .14, .14, len / n + .06, 0x5c6470, x, .2, 0);
+    if (!deck) for (const x of [-.55, .55]) box(part, .14, .14, len / n + .06, 0x5c6470, x, .2, 0);
     g.add(part);
   }
   const t = tracks.get(key(seg.x, seg.y));
-  if (wet) bridge(g, seg, n, t?.br || 0, seg.out === null || seg.in === opp(seg.out) || (t && hasStraight(t)));
+  if (deck) bridge(g, seg, n, t?.br || 0, high || seg.out === null || seg.in === opp(seg.out) || (t && hasStraight(t)));
+  const mid = lift(seg, .5);
+  if (high && !wet && t?.cross === undefined && mid > 1) { const p = segPoint(seg, .5); cyl(g, .42, mid - .14, 0xc9c0b2, p[0], (mid - .14) / 2, p[1]); }
   if (water.has(key(seg.x, seg.y))) g.add(pier(seg, tracks.get(key(seg.x, seg.y))?.br || 0));
   return g;
 }
 function trackMesh(t) {
   const g = new THREE.Group();
+  if (t.cross !== undefined) {
+    for (const d of [t.cross, 1 - t.cross]) g.add(segMesh({ in: d, out: d + 2, x: t.x, y: t.y }));
+    g.position.set(wx(t.x), 0, wz(t.y)); return g;
+  }
   const l = [...t.links];
   const [i, o] = l.length === 2 ? l : l.length === 1 ? [l[0], null] : [3, 1];
   const seg = { in: i, out: o, x: t.x, y: t.y };
@@ -683,7 +718,7 @@ function trackMesh(t) {
   }
   if (l.length === 1 && feederAt?.k !== key(t.x, t.y)) { // Prellbock
     const d = DIRS[l[0]], b = box(g, d[0] ? .35 : 1.7, .7, d[0] ? 1.7 : .35, 0xe8443a, -d[0] * .25, .45, -d[1] * .25);
-    stud(g, b.position.x, .8, b.position.z, 0xe8443a);
+    b.position.y += lift(seg, 1); stud(g, b.position.x, .8 + lift(seg, 1), b.position.z, 0xe8443a);
   }
   g.position.set(wx(t.x), 0, wz(t.y));
   return g;
@@ -712,11 +747,11 @@ function redraw(k) {
   if (o) {
     let m, upright = false;
     if (o.type === 'tunnel') {
-      upright = !!t && (t.links.has(0) || t.links.has(2));
+      upright = !!t && (t.cross !== undefined ? t.cross === 0 : t.links.has(0) || t.links.has(2));
       const [a, b] = upright ? [0, 2] : [1, 3];
       const side = upright ? [[1, 1], [3, -1]] : [[2, 1], [0, -1]];
-      const open = side.filter(([d]) => t?.links.has(d) || (feederAt?.k === k && feederAt.from === d)).map(e => e[1]);
-      m = BUILD.tunnel(o.variant, joins(o, a), joins(o, b), open);
+      const open = side.filter(([d]) => (t?.cross === undefined && t?.links.has(d)) || (feederAt?.k === k && feederAt.from === d)).map(e => e[1]);
+      m = BUILD.tunnel(o.variant, joins(o, a), joins(o, b), open, t?.cross !== undefined);
       m.userData.open = open;
     } else if (o.type === 'fence') {
       m = BUILD.fence(0, [0, 1, 2, 3].filter(d => things.get(key(o.x + DIRS[d][0], o.y + DIRS[d][1]))?.type === 'fence'));
@@ -830,10 +865,13 @@ function work(w, dt) {
 // Liegt in Richtung d ein verbundenes Gleis mit Tunnel?
 function joins(o, d) {
   const t = tracks.get(key(o.x, o.y)), k = key(o.x + DIRS[d][0], o.y + DIRS[d][1]);
-  return !!t && t.links.has(d) && things.get(k)?.type === 'tunnel';
+  return !!t && (t.cross === undefined || d % 2 === t.cross) && t.links.has(d) && things.get(k)?.type === 'tunnel';
 }
-const redrawAround = (x, y) => [[0, 0], ...DIRS, ...DIRS.map(([a, b]) => [a * 2, b * 2])].forEach(([dx, dy]) => redraw(key(x + dx, y + dy)));
-function redrawAll() { linksDirty = true; drop(world); world.clear(); objMap.clear(); new Set([...tracks.keys(), ...things.keys(), ...water, ...roads]).forEach(redraw); }
+const redrawAround = (x, y) => {
+  if (ramps()) [...tracks.keys()].forEach(redraw); // Auffahrten reichen weiter als die Nachbarfelder
+  [[0, 0], ...DIRS, ...DIRS.map(([a, b]) => [a * 2, b * 2])].forEach(([dx, dy]) => redraw(key(x + dx, y + dy)));
+};
+function redrawAll() { ramps(); linksDirty = true; drop(world); world.clear(); objMap.clear(); new Set([...tracks.keys(), ...things.keys(), ...water, ...roads]).forEach(redraw); }
 
 const nb = (c, d) => tracks.get(key(c.x + DIRS[d][0], c.y + DIRS[d][1]));
 const dirTo = (a, b) => DIRS.findIndex(d => a.x + d[0] === b.x && a.y + d[1] === b.y);
@@ -845,8 +883,8 @@ function deadEnd(from, d) { // fuehrt dieser Weg nur zu einem Prellbock?
   for (let guard = 0; t && guard < 300; guard++) {
     if (t === from) return false;
     if (t.sw) return false;
-    const o = [...t.links].find(x => x !== i);
-    if (o === undefined) return true;
+    const o = exitFor(t, i);
+    if (o === null) return true;
     i = opp(o); t = nb(t, o);
   }
   return !t;
@@ -875,6 +913,21 @@ function undoJunction(x, y) {
   redrawAround(c.x, c.y); redrawAround(n.x, n.y);
 }
 
+// Liegen am Tunnel auch quer zwei Gleisenden, fuehrt dort eine Bruecke drueber
+function tryCross(k) {
+  const t = tracks.get(k), o = things.get(k);
+  if (o?.type !== 'tunnel' || !t || water.has(k) || roads.has(k) || !isStraight(t) || t.cross !== undefined) return false;
+  const axis = [...t.links][0] % 2, sides = [1 - axis, 3 - axis];
+  if (!sides.every(d => { const n = nb(t, d); return n && !n.sw && n.cross === undefined && n.links.size < 2; })) return false;
+  for (const d of sides) { t.links.add(d); nb(t, d).links.add(opp(d)); }
+  t.cross = axis; delete o.climb;
+  redrawAll(); sfx.pop(); say('Eine Brücke über den Tunnel!');
+  return true;
+}
+function uncross(t) {
+  for (const d of [1 - t.cross, 3 - t.cross]) { nb(t, d)?.links.delete(opp(d)); t.links.delete(d); }
+  delete t.cross;
+}
 // Neues Gleis verbindet sich selbst mit Nachbarn, die noch ein freies Ende haben.
 function addTrack(x, y) {
   const k = key(x, y);
@@ -888,6 +941,7 @@ function addTrack(x, y) {
   for (const e of cand.slice(0, 2)) { c.links.add(e.d); e.n.links.add(opp(e.d)); }
   lastPlaced = k;
   if (water.has(k)) c.br = [...c.links].map(d => nb(c, d)).find(n => n && water.has(key(n.x, n.y)))?.br;
+  for (const [dx, dy] of DIRS) tryCross(key(x + dx, y + dy));
   if (junction(c)) { const n = tracks.get(auto.n); redrawAround(n.x, n.y); say('Da ist jetzt eine Weiche!'); }
   redrawAround(x, y); cand.forEach(e => redrawAround(e.n.x, e.n.y));
   return true;
@@ -897,6 +951,7 @@ function erase(x, y) {
   const thing = things.get(k);
   if (thing?.climb !== undefined) { delete thing.climb; redraw(k); return true; } // erst das Kind, beim naechsten Mal der Baum
   if (thing?.people) { if (!--thing.people) delete thing.people; waitingAt.delete(k); redraw(k); return true; } // Fahrgaeste einzeln
+  if (tracks.get(k)?.cross !== undefined) { uncross(tracks.get(k)); redrawAll(); return true; } // erst die Bruecke, dann der Tunnel
   if (things.delete(k)) { redrawAround(x, y); return true; }
   const c = tracks.get(k);
   if (c && roads.delete(k)) { redrawAround(x, y); return true; } // am Bahnuebergang geht zuerst die Strasse weg
@@ -905,11 +960,11 @@ function erase(x, y) {
     redrawAround(x, y); return true;
   }
   tracks.delete(k); auto = null;
-  for (const d of c.links) { const n = nb(c, d); if (n) { n.links.delete(opp(d)); if (n.sw?.ex && n.links.size < 3) delete n.sw; redrawAround(n.x, n.y); } }
+  for (const d of c.links) { const n = nb(c, d); if (n) { n.links.delete(opp(d)); if (n.sw?.ex && n.links.size < 3) delete n.sw; if (n.cross !== undefined) { n.links.delete(opp(d)); uncross(n); } redrawAround(n.x, n.y); } }
   redrawAround(x, y);
   return true;
 }
-function isStraight(t) { if (t.sw) return false; const l = [...t.links]; return l.length === 2 && l[0] === opp(l[1]); }
+function isStraight(t) { if (t.sw || t.cross !== undefined) return false; const l = [...t.links]; return l.length === 2 && l[0] === opp(l[1]); }
 
 /* ---------- Vorlagen ---------- */
 function layPath(cells, closed) {
@@ -1100,7 +1155,7 @@ function longest() {
   return best;
 }
 function placeTrain() {
-  const part = longest(), start = part.find(t => !t.sw) || part[0];
+  const part = longest(), start = part.find(t => !t.sw && t.cross === undefined) || part[0];
   train.visible = !!start; path = [];
   if (!start) return false;
   const l = [...start.links];
@@ -1171,6 +1226,7 @@ function arrive() {
   const here = key(p.seg.x, p.seg.y);
   if (visited === here) return;
   visited = here;
+  if (lift(p.seg, p.t) > .3) return; // oben auf der Bruecke
   if (things.get(here)?.type === 'tunnel') {
     if (performance.now() - tunnelAt > 4000) sfx.horn(true); // im langen Tunnel nur einmal pfeifen
     tunnelAt = performance.now(); return;
@@ -1425,7 +1481,10 @@ function splash(dt) {
   if (!fish) {
     if (!water.size || (fishWait -= dt) > 0) return;
     // am liebsten dort, wo man gerade hinschaut; nicht durch eine Bruecke hindurch
-    const spots = [...water].filter(k => !tracks.has(k)).map(k => k.split(',').map(Number)).map(([x, y]) => ({ x: wx(x), z: wz(y) }));
+    // auch Strassenbruecken und das Anschlussgleis zaehlen; und Abstand halten, sonst sieht es wie "hindurch" aus
+    const under = new Set([...tracks.keys(), ...roads, ...(feederRoute()?.cells.map(c => key(c.x, c.y)) || [])]);
+    const clear = k => { const [x, y] = k.split(',').map(Number); return !under.has(k) && DIRS.every(([dx, dy]) => !(water.has(key(x + dx, y + dy)) && under.has(key(x + dx, y + dy)))); };
+    const spots = [...water].filter(clear).map(k => k.split(',').map(Number)).map(([x, y]) => ({ x: wx(x), z: wz(y) }));
     if (!spots.length) return;
     spots.sort((a, b) => Math.hypot(a.x - look.x, a.z - look.z) - Math.hypot(b.x - look.x, b.z - look.z));
     const spot = spots[Math.floor(Math.random() * Math.min(6, spots.length))], g = new THREE.Group();
@@ -1439,6 +1498,8 @@ function splash(dt) {
     tone(500, .1, 'sine', .08, 0, 900);
   }
   fish.t += dt;
+  const at = cellOf(fish.spot.x, fish.spot.z); // gerade wurde hier gebaut: Fisch weg
+  if (tracks.has(key(at.x, at.y)) || roads.has(key(at.x, at.y))) fish.t = 9;
   const u = Math.min(1, fish.t / 1.1), { g, ring, spot, turn } = fish, far = (u - .5) * 1.6;
   g.position.set(spot.x + Math.cos(turn) * far, Math.sin(u * Math.PI) * 1.8 - .15 + WATER, spot.z - Math.sin(turn) * far);
   g.rotation.set(0, turn, Math.cos(u * Math.PI) * 1.1);
@@ -1810,7 +1871,7 @@ function traffic(dt) {
 
 /* ---------- Speichern ---------- */
 function snapshot() {
-  return { w: COLS, slot, tracks: [...tracks.values()].map(t => [t.x, t.y, [...t.links], ...(t.br || t.flip ? [t.sw ? { ...t.sw } : 0, t.br || 0, ...(t.flip ? [1] : [])] : t.sw ? [{ ...t.sw }] : [])]), things: [...things.values()], water: [...water].map(k => k.split(',').map(Number)), roads: [...roads].map(k => k.split(',').map(Number)) };
+  return { w: COLS, slot, tracks: [...tracks.values()].map(t => [t.x, t.y, [...t.links], ...(t.cross !== undefined ? [0, t.br || 0, 0, t.cross] : t.br || t.flip ? [t.sw ? { ...t.sw } : 0, t.br || 0, ...(t.flip ? [1] : [])] : t.sw ? [{ ...t.sw }] : [])]), things: [...things.values()], water: [...water].map(k => k.split(',').map(Number)), roads: [...roads].map(k => k.split(',').map(Number)) };
 }
 const SLOTS = ['oval', 'square', 'snake', 'empty'];
 const store = id => 'bahn-' + id;
@@ -1837,7 +1898,7 @@ function undo() {
 function stored(id) { try { return JSON.parse(localStorage.getItem(store(id))); } catch { return null; } }
 function load(d) {
   const dx = d.w ? 0 : OX, dy = d.w ? 0 : OY; // frueher gespeicherte, kleine Welten in die Mitte ruecken
-  tracks = new Map(d.tracks.map(([x, y, l, sw, br, flip]) => [key(x + dx, y + dy), { x: x + dx, y: y + dy, links: new Set(l), ...(sw && { sw: { ...sw } }), ...(br && { br }), ...(flip && { flip: true }) }]));
+  tracks = new Map(d.tracks.map(([x, y, l, sw, br, flip, cross]) => [key(x + dx, y + dy), { x: x + dx, y: y + dy, links: new Set(l), ...(sw && { sw: { ...sw } }), ...(br && { br }), ...(flip && { flip: true }), ...(cross !== undefined && cross !== null && { cross }) }]));
   things = new Map(d.things.map(o => [key(o.x + dx, o.y + dy), { ...o, x: o.x + dx, y: o.y + dy }]));
   water = new Set((d.water || []).map(([x, y]) => key(x + dx, y + dy)));
   roads = new Set((d.roads || []).map(([x, y]) => key(x + dx, y + dy)));
@@ -2492,7 +2553,7 @@ function stubEnd(t, d) { // endet dieser Weg ohne Weiche an einem Prellbock?
   let c = nb(t, d), i = opp(d);
   for (let n = 0; c && n < 300; n++) {
     if (c.sw || c === t) return false;
-    const o = [...c.links].find(x => x !== i);
+    const o = c.cross !== undefined ? opp(i) : [...c.links].find(x => x !== i);
     if (o === undefined) return true;
     i = opp(o); c = nb(c, o);
   }
@@ -2506,7 +2567,7 @@ function findDepotSwitch(route) {
     let c = nb(join, d), i = opp(d);
     for (let n = 0; c && c !== join && n < 300; n++) {
       if (c.sw) return c.links.size === 3 ? { t: c, side: i } : null;
-      const o = [...c.links].find(x => x !== i);
+      const o = c.cross !== undefined ? opp(i) : [...c.links].find(x => x !== i);
       if (o === undefined) break;
       i = opp(o); c = nb(c, o);
     }
@@ -2852,6 +2913,7 @@ function apply(c, dragging) {
   }
   else if (tool === 'person' && (o?.type === 'tree' || o?.type === 'tunnel')) { // hinaufklettern: rot, blau, gruen, wieder weg
     if (dragging) return;
+    if (t?.cross !== undefined) { say('Da oben ist jetzt die Brücke.'); return; }
     const color = picked.person;
     if (color !== undefined && o.climb !== color) o.climb = color;
     else if (color !== undefined || o.climb === 2) delete o.climb; else o.climb = (o.climb ?? -1) + 1;
@@ -2874,6 +2936,7 @@ function apply(c, dragging) {
   }
   else if (tool === 'track') {
     if (!dragging && threeWay(t)) turnSwitch(t);
+    else if (o?.type === 'tunnel' && tryCross(k)) { /* Bruecke gebaut */ }
     else if (!o && addTrack(c.x, c.y)) sfx.pop();
     else if (!dragging && t && t.links.size === 1 && junction(t)) {
       auto = null; redrawAll(); sfx.pop(); say('Da ist jetzt eine Weiche!');
@@ -2893,7 +2956,7 @@ function apply(c, dragging) {
       put(c.x, c.y, 'tunnel', 0);
       const d = [0, 1, 2, 3].find(d => joins(things.get(k), d));
       paintTunnel(c.x, c.y, picked.tunnel ?? (d === undefined ? 0 : things.get(key(c.x + DIRS[d][0], c.y + DIRS[d][1])).variant));
-      sfx.pop();
+      sfx.pop(); tryCross(k);
     }
     else if (!dragging) { nope(c); say('Der Tunnel braucht ein gerades Gleis.'); }
   } else if (t) { nope(c); say('Hier liegt ein Gleis. Stell es daneben.'); }
