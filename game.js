@@ -68,7 +68,13 @@ const sfx = {
   moo: () => tone(160, .8, 'sawtooth', .12, 0, 110),
   maeh: () => [0, .09, .18, .27, .36].forEach(d => tone(420, .08, 'sawtooth', .08, d)),
   grunz: () => { tone(210, .14, 'sawtooth', .13, 0, 120); tone(230, .2, 'sawtooth', .13, .2, 110); },
+  miau: () => { tone(520, .2, 'triangle', .16, 0, 880); tone(880, .45, 'triangle', .14, .18, 420); },
+  wuff: () => [0, .22].forEach(d => tone(330, .13, 'square', .09, d, 170)),
+  wieher: () => [900, 1000, 860, 760, 640, 520].forEach((f, i) => tone(f, .12, 'sawtooth', .08, i * .09, f * .85)),
+  gack: () => { [0, .14, .28].forEach(d => tone(640, .07, 'square', .06, d, 480)); tone(700, .25, 'square', .07, .44, 900); },
+  hops: () => [0, .16, .32].forEach(d => tone(300, .1, 'sine', .18, d, 650)),
 };
+const ANIMAL_CALLS = [sfx.moo, sfx.maeh, sfx.grunz, sfx.roar, sfx.hoot, sfx.miau, sfx.wuff, sfx.wieher, sfx.gack, sfx.hops];
 function say(text) {
   api.lastSaid = text;
   if (!settings.voice || !window.speechSynthesis) return;
@@ -279,6 +285,61 @@ function dino(v) {
   body.add(head); g.add(body); g.userData = { body, head, legs };
   return g;
 }
+// 5 Katze, 6 Hund, 7 Pferd, 8 Huhn, 9 Hase
+function pet(v) {
+  const g = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group(), legs = [];
+  const leg = (x, y, z, w, c, paw) => { const hip = new THREE.Group(); hip.position.set(x, y, z); box(hip, w, y, w, c, 0, -y / 2, 0); box(hip, w * 1.3, .12, w * 1.15, paw, w * .15, -y + .06, 0); body.add(hip); legs.push(hip); };
+  const four = (dx, y, dz, w, c, paw = c) => { for (const x of [-dx, dx]) for (const z of [-dz, dz]) leg(x, y, z, w, c, paw); };
+  const eyes = (x, y, z, r, c = 0x222222) => { for (const s of [-z, z]) ball(head, r, c, x, y, s); };
+  if (v === 5) { // Katze
+    const fur = 0xf29a3d, dark = 0xc96f1c, white = 0xfff4e0;
+    box(body, 1.05, .55, .55, fur, 0, .68, 0); for (const x of [-.25, .1]) box(body, .14, .58, .58, dark, x, .68, 0);
+    four(.36, .45, .18, .17, fur, white);
+    head.position.set(.55, .95, 0); box(head, .55, .52, .66, fur, .15, .12, 0); box(head, .12, .2, .34, white, .44, -.02, 0);
+    for (const z of [-.2, .2]) cyl(head, .16, .28, dark, .1, .52, z, 0, 4);
+    eyes(.43, .2, .16, .075, 0x3f8f3a); eyes(.49, .2, .16, .035); ball(head, .05, 0xf06c8a, .51, .06, 0);
+    for (let i = 0; i < 6; i++) ball(body, .11, i > 4 ? white : fur, -.56 - Math.sin(i * .5) * .18, .8 + i * .15, 0);
+  } else if (v === 6) { // Hund
+    const fur = 0xb9793f, dark = 0x6b4221, white = 0xfff4e0;
+    box(body, 1.25, .65, .65, fur, 0, .85, 0); box(body, .5, .4, .68, white, .4, .73, 0);
+    four(.43, .58, .22, .2, fur, white);
+    head.position.set(.65, 1.15, 0); box(head, .6, .6, .65, fur, .18, .18, 0); box(head, .38, .28, .38, white, .6, .03, 0);
+    ball(head, .09, 0x222222, .8, .14, 0); box(head, .12, .2, .18, 0xf06c8a, .68, -.18, 0);
+    for (const z of [-.38, .38]) box(head, .3, .55, .12, dark, .1, .12, z);
+    eyes(.5, .32, .18, .065);
+    for (let i = 0; i < 4; i++) ball(body, .12 - i * .012, i > 2 ? white : fur, -.68 - i * .1, 1.05 + i * .14, 0);
+  } else if (v === 7) { // Pferd
+    const coat = 0x8a5230, mane = 0x2e1d12;
+    box(body, 1.8, .85, .8, coat, 0, 1.5, 0);
+    four(.65, 1.15, .27, .24, coat, mane);
+    head.position.set(.75, 1.75, 0);
+    for (let i = 0; i < 4; i++) { ball(head, .32 - i * .02, coat, i * .15, i * .24, 0); ball(head, .17, mane, i * .15 - .25, i * .24 + .12, 0); }
+    box(head, .8, .45, .48, coat, .72, .86, 0); box(head, .25, .42, .5, 0xd9b08c, 1.08, .82, 0); box(head, .2, .16, .2, mane, .45, 1.15, 0);
+    for (const z of [-.17, .17]) cyl(head, .09, .3, coat, .42, 1.25, z, 0, 6);
+    eyes(.75, .95, .24, .07);
+    for (let i = 0; i < 6; i++) ball(body, .2 - i * .012, mane, -.95 - i * .1, 1.75 - i * .19, 0);
+  } else if (v === 8) { // Huhn
+    const white = 0xfdfdf8, red = 0xe0362c, yellow = 0xf5b731;
+    ball(body, .46, white, 0, .75, 0).scale.set(1.2, 1, .95);
+    for (const z of [-.18, .18]) leg(0, .45, z, .09, yellow, yellow);
+    for (const z of [-.42, .42]) ball(body, .24, 0xe8e4d8, -.08, .75, z).scale.set(1.3, .8, .4);
+    for (let i = 0; i < 3; i++) ball(body, .18 - i * .03, white, -.5 - i * .08, .95 + i * .15, 0);
+    head.position.set(.38, .95, 0); ball(head, .27, white, .12, .25, 0);
+    for (let i = 0; i < 3; i++) ball(head, .09, red, .02 + i * .11, .53, 0);
+    cyl(head, .1, .26, yellow, .45, .25, 0, 0, 6).rotation.z = -Math.PI / 2; ball(head, .08, red, .34, .08, 0);
+    eyes(.28, .32, .2, .05);
+  } else { // Hase
+    const fur = 0xb8ada3, pink = 0xf4a6b4, white = 0xffffff;
+    ball(body, .45, fur, -.05, .65, 0).scale.set(1.2, 1, .95);
+    four(.28, .35, .2, .18, fur, white);
+    head.position.set(.42, .9, 0); ball(head, .34, fur, .14, .18, 0);
+    for (const z of [-.15, .15]) { box(head, .14, .75, .2, fur, 0, .75, z); box(head, .08, .55, .1, pink, .05, .76, z); }
+    eyes(.42, .28, .15, .06); ball(head, .07, pink, .48, .12, 0); box(head, .05, .14, .12, white, .45, -.02, 0);
+    ball(body, .19, white, -.62, .75, 0);
+  }
+  body.add(head); g.add(body); g.userData = { body, head, legs };
+  return g;
+}
 const BUILD = {
   balloon: v => { // auf der Wiese nur der Landeplatz; der Ballon selbst fliegt (siehe flyStep). Als Knopfbild: ganzer Ballon
     const g = new THREE.Group();
@@ -381,6 +442,7 @@ const BUILD = {
   animal: v => {
     const g = new THREE.Group(), body = new THREE.Group();
     if (v === 3 || v === 4) return dino(v);
+    if (v > 4) return pet(v);
     if (v === 2) { // Schwein
       const pink = 0xf4a6b4, dark = 0xd9788c;
       box(body, 1.6, .95, 1, pink, 0, .9, 0);
@@ -480,7 +542,7 @@ const ROCKS = [
   [0x6f6a66, 0x8e8781, 0x55504d, 0xf4f8fb], // dunkler Fels mit Schnee
 ];
 const TREES = ['Ein Tannenbaum.', 'Ein Laubbaum.', 'Eine dunkle Tanne.', 'Ein Apfelbaum.', 'Ein Kirschbaum.', 'Ein Schokoladenbaum! Mmmh.', 'Eine Palme am Strand!'];
-const VARIANTS = { tree: 6, house: 3, station: 1, wagon: 3, animal: 5, person: 3, tunnel: 4, fence: 1, balloon: 3, farm: 3, field: 9 };
+const VARIANTS = { tree: 6, house: 3, station: 1, wagon: 3, animal: 10, person: 3, tunnel: 4, fence: 1, balloon: 3, farm: 3, field: 9 };
 const CROPS = ['Ein Kartoffelfeld.', 'Ein Maisfeld.', 'Ein Zwiebelfeld.', 'Ein Weizenfeld.', 'Karotten.', 'Kürbisse.', 'Sonnenblumen.', 'Erdbeeren.', 'Salat.'];
 let crop = 0; // zuletzt gewaehlte Sorte: beim Ziehen wird damit weitergemalt
 const hasFarm = () => [...things.values()].some(o => o.type === 'farm');
@@ -1433,7 +1495,7 @@ function graze(dt) {
     m.position.set(a.x, 0, a.z); m.rotation.y = a.rot;
     // Zug faehrt vorbei: Kopf hoch, Freudenhuepfer, Muh / Maeh / Grunz
     if (head && Math.hypot(head.x - m.position.x, head.z - m.position.z) < 9) {
-      if (a.call <= 0 && lastCall <= 0) { a.call = 9; lastCall = 2.5; a.hop = 1; [sfx.moo, sfx.maeh, sfx.grunz, sfx.roar, sfx.hoot][o.variant](); }
+      if (a.call <= 0 && lastCall <= 0) { a.call = 9; lastCall = 2.5; a.hop = 1; ANIMAL_CALLS[o.variant](); }
     }
     if (a.hop > 0) { a.hop -= dt; hop = Math.abs(Math.sin(a.hop * Math.PI * 3)) * .4; nod = .45; }
     body.position.y = Math.abs(step) * .08 + hop;
@@ -2051,7 +2113,7 @@ for (const [id, icon, text] of TOOLS) {
 const picked = {}; // ausgesuchte Sorte je Bauteil; ohne Auswahl gilt wie bisher "nochmal tippen"
 const SORTS = {
   house: ['Ein rotes Haus.', 'Ein blaues Haus.', 'Ein gelbes Haus.'],
-  tree: TREES, animal: ['Eine Kuh.', 'Ein Schaf.', 'Ein Schwein.', 'Ein Tyrannosaurus Rex!', 'Ein Langhals. Der frisst nur Pflanzen.'], person: ['Ein Kind in Rot.', 'Ein Kind in Blau.', 'Ein Kind in Grün.'],
+  tree: TREES, animal: ['Eine Kuh.', 'Ein Schaf.', 'Ein Schwein.', 'Ein Tyrannosaurus Rex!', 'Ein Langhals. Der frisst nur Pflanzen.', 'Eine Katze.', 'Ein Hund.', 'Ein Pferd.', 'Ein Huhn.', 'Ein Hase.'], person: ['Ein Kind in Rot.', 'Ein Kind in Blau.', 'Ein Kind in Grün.'],
   wagon: ['Der Bauwagen. Spiel eins.', 'Der Bauwagen. Spiel zwei.', 'Der Bauwagen. Spiel drei.'],
   tunnel: ['Grauer Stein.', 'Sandstein.', 'Roter Fels.', 'Ein Berg mit Schnee.'],
   farm: ['Die Scheune.', 'Das Bauernhaus.', 'Der Stall.'], field: CROPS,
@@ -3139,7 +3201,7 @@ function apply(c, dragging) {
     if (tool === 'field') { if (o) { variant = picked.field !== undefined && o.variant !== crop ? crop : variant; crop = variant; } else variant = crop; if (!dragging) say(CROPS[variant]); }
     if (tool === 'farm' && !o) say(roads.size ? 'Der Bauernhof! Da kommt der Traktor.' : 'Der Bauernhof! Male eine Straße, dann fährt der Traktor.');
     put(c.x, c.y, tool, variant); if (tool === 'tree' && o?.climb !== undefined) things.get(k).climb = o.climb; redraw(k); sfx.pop(); bounce.set(k, 0);
-    if (tool === 'animal') [sfx.moo, sfx.maeh, sfx.grunz, sfx.roar, sfx.hoot][variant]();
+    if (tool === 'animal') ANIMAL_CALLS[variant]();
   }
   save();
 }
@@ -3166,7 +3228,7 @@ function tapWorld(down) { // Antippen waehrend der Fahrt
     const o = things.get(down.last);
     if (isMouth(t)) return turnMouth(t);
     if (onBridge(t)) return nextBridge(t);
-    if (o?.type === 'animal') { [sfx.moo, sfx.maeh, sfx.grunz, sfx.roar, sfx.hoot][o.variant](); say(['Eine Kuh! Muh!', 'Ein Schaf! Mäh!', 'Ein Schwein! Grunz!', 'Ein Tyrannosaurus Rex! Roaar!', 'Ein Langhals! Er frisst Blätter.'][o.variant]); bounce.set(down.last, 0); }
+    if (o?.type === 'animal') { ANIMAL_CALLS[o.variant](); say(['Eine Kuh! Muh!', 'Ein Schaf! Mäh!', 'Ein Schwein! Grunz!', 'Ein Tyrannosaurus Rex! Roaar!', 'Ein Langhals! Er frisst Blätter.', 'Eine Katze! Miau!', 'Ein Hund! Wau wau!', 'Ein Pferd! Hüüü!', 'Ein Huhn! Gack gack!', 'Ein Hase! Hopp hopp!'][o.variant]); bounce.set(down.last, 0); }
     else if (o) { sfx.pop(); bounce.set(down.last, 0); }
 }
 cv.addEventListener('pointerup', e => {
