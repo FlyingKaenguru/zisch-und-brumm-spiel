@@ -520,7 +520,34 @@ function segLen(i, o) {
 // ex = eigene Ausgaenge (z.B. geradeaus und Abzweig), sonst links und rechts vom Stamm
 const branches = sw => sw.ex || [(sw.stem + 1) % 4, (sw.stem + 3) % 4];
 // Kann an dieser Seite noch ein Gleis andocken?
-const canLink = (c, d) => !c.links.has(d) && (c.sw ? d === c.sw.stem || branches(c.sw).includes(d) : c.links.size < 2);
+/* Bahnuebergang: nur ein gerades Gleis quer zur Strasse, nie Kurve oder Weiche, nie laengs */
+const roadAt = (c, d, n = 1) => roads.has(key(c.x + DIRS[d][0] * n, c.y + DIRS[d][1] * n));
+const flat = (c, d) => !roads.has(key(c.x, c.y)) || (!roadAt(c, d) && !roadAt(c, opp(d)) && [...c.links].every(l => l === opp(d)));
+function roadFits(k) { // darf hier Strasse hin?
+  const [x, y] = k.split(',').map(Number), c = { x, y }, t = tracks.get(k);
+  // neben einem Uebergang in Gleisrichtung liegt keine Strasse
+  if (!t) return ![0, 1, 2, 3].some(d => { const n = key(x + DIRS[d][0], y + DIRS[d][1]); return roads.has(n) && tracks.get(n)?.links.has(opp(d)); });
+  if (!isStraight(t)) return false;
+  const a = [...t.links][0];
+  return (roadAt(c, (a + 1) % 4) || roadAt(c, (a + 3) % 4)) // die Strasse kommt von der Seite
+    && ![a, opp(a)].some(d => roadAt(c, d) || (roadAt(c, d, 2) && tracks.has(key(x + DIRS[d][0] * 2, y + DIRS[d][1] * 2))));
+}
+function mendRoads() { // schon Gebautes aufraeumen: falsche Uebergaenge verlieren die Strasse
+  const crossings = () => [...tracks.values()].filter(t => roads.has(key(t.x, t.y)));
+  const bad = crossings().filter(t => {
+    const l = [...t.links];
+    if (t.sw || t.cross !== undefined || l.some(d => d % 2 !== l[0] % 2)) return true; // Weiche oder Kurve
+    if (!l.length) return true;
+    const along = roadAt(t, l[0]) || roadAt(t, opp(l[0])), through = roadAt(t, (l[0] + 1) % 4) && roadAt(t, (l[0] + 3) % 4);
+    return along && !through;
+  });
+  bad.forEach(t => roads.delete(key(t.x, t.y)));
+  for (const t of crossings()) { // zwei Uebergaenge hintereinander: einer reicht
+    const a = [...t.links][0];
+    if (roads.has(key(t.x, t.y)) && [a, opp(a)].some(d => roadAt(t, d) && tracks.has(key(t.x + DIRS[d][0], t.y + DIRS[d][1])))) roads.delete(key(t.x, t.y));
+  }
+}
+const canLink = (c, d) => !c.links.has(d) && flat(c, d) && (c.sw ? d === c.sw.stem || branches(c.sw).includes(d) : c.links.size < 2);
 // Wohin geht es, wenn der Zug von Seite "from" kommt? null = Ende
 function exitFor(c, from) {
   if (c.cross !== undefined) return c.links.has(opp(from)) ? opp(from) : null;
@@ -868,10 +895,11 @@ function joins(o, d) {
   return !!t && (t.cross === undefined || d % 2 === t.cross) && t.links.has(d) && things.get(k)?.type === 'tunnel';
 }
 const redrawAround = (x, y) => {
+  if (rings()) [...roads].forEach(redraw);
   if (ramps()) [...tracks.keys()].forEach(redraw); // Auffahrten reichen weiter als die Nachbarfelder
   [[0, 0], ...DIRS, ...DIRS.map(([a, b]) => [a * 2, b * 2])].forEach(([dx, dy]) => redraw(key(x + dx, y + dy)));
 };
-function redrawAll() { ramps(); linksDirty = true; drop(world); world.clear(); objMap.clear(); new Set([...tracks.keys(), ...things.keys(), ...water, ...roads]).forEach(redraw); }
+function redrawAll() { ramps(); rings(); linksDirty = true; drop(world); world.clear(); objMap.clear(); new Set([...tracks.keys(), ...things.keys(), ...water, ...roads]).forEach(redraw); }
 
 const nb = (c, d) => tracks.get(key(c.x + DIRS[d][0], c.y + DIRS[d][1]));
 const dirTo = (a, b) => DIRS.findIndex(d => a.x + d[0] === b.x && a.y + d[1] === b.y);
@@ -892,7 +920,7 @@ function deadEnd(from, d) { // fuehrt dieser Weg nur zu einem Prellbock?
 function junction(c) {
   if (c.links.size >= 2) return false;
   const ahead = c.links.size ? opp([...c.links][0]) : null;
-  const sides = [0, 1, 2, 3].filter(d => { const n = nb(c, d); return !c.links.has(d) && n && !n.sw && n.links.size === 2 && !n.links.has(opp(d)) && !things.has(key(n.x, n.y)); });
+  const sides = [0, 1, 2, 3].filter(d => { const n = nb(c, d); return !c.links.has(d) && n && flat(c, d) && !roads.has(key(n.x, n.y)) && !n.sw && n.links.size === 2 && !n.links.has(opp(d)) && !things.has(key(n.x, n.y)); });
   if (!sides.length) return false;
   const d = sides.includes(ahead) ? ahead : sides[0], n = nb(c, d), third = opp(d), old = [...n.links];
   auto = { c: key(c.x, c.y), n: key(n.x, n.y), d, old, single: c.links.size === 1 };
@@ -938,7 +966,8 @@ function addTrack(x, y) {
   const cand = [0, 1, 2, 3].map(d => ({ d, n: nb(c, d) })).filter(e => e.n && canLink(e.n, opp(e.d)));
   const score = e => (lastPlaced === key(e.n.x, e.n.y) ? 10 : 0) + e.n.links.size;
   cand.sort((a, b) => score(b) - score(a));
-  for (const e of cand.slice(0, 2)) { c.links.add(e.d); e.n.links.add(opp(e.d)); }
+  for (const e of cand) if (c.links.size < 2 && flat(c, e.d)) { c.links.add(e.d); e.n.links.add(opp(e.d)); }
+  if (roads.has(k) && !c.links.size) { tracks.delete(k); return false; } // laengs auf der Strasse oder lose: gar nicht
   lastPlaced = k;
   if (water.has(k)) c.br = [...c.links].map(d => nb(c, d)).find(n => n && water.has(key(n.x, n.y)))?.br;
   for (const [dx, dy] of DIRS) tryCross(key(x + dx, y + dy));
@@ -1677,7 +1706,47 @@ function resize() {
 addEventListener('resize', resize);
 
 /* ---------- Strassen und Autos: fahren wie die Schiffe, rechts, ohne sich in die Quere zu kommen ---------- */
+/* Kreisel: vier Strassenfelder im Quadrat; herum geht es gegen den Uhrzeigersinn, wie bei uns */
+let ringMap = new Map(), ringSig = ''; // Feld -> { x, y (Feld links oben), next }
+function rings() {
+  const map = new Map(), plain = (x, y) => { const k = key(x, y); return roads.has(k) && !tracks.has(k) && !water.has(k) && !map.has(k); };
+  for (let y = 0; y < ROWS - 1; y++) for (let x = 0; x < COLS - 1; x++) {
+    const order = [[x, y], [x, y + 1], [x + 1, y + 1], [x + 1, y]]; // links oben, links unten, rechts unten, rechts oben
+    if (!order.every(c => plain(...c))) continue;
+    order.forEach((c, i) => map.set(key(...c), { x, y, next: key(...order[(i + 1) % 4]) }));
+  }
+  ringMap = map;
+  const sig = [...map.keys()].join(';'), changed = sig !== ringSig;
+  ringSig = sig; return changed;
+}
+const sameRing = (a, b) => { const p = ringMap.get(a), q = ringMap.get(b); return !!p && !!q && p.x === q.x && p.y === q.y; };
+// Wohin darf man von "to" weiter, wenn man von "from" kommt? Im Kreisel nie gegen die Richtung
+function turns(from, to) {
+  const all = roadNext(to), ring = ringMap.get(to);
+  if (!ring) return all.filter(n => n !== from);
+  if (!sameRing(from, to)) return [ring.next]; // gerade hineingefahren: erst ein Stueck herum
+  return all.filter(n => n === ring.next || (!sameRing(n, to) && n !== from));
+}
+function ringMesh(x, y, ring) {
+  const g = new THREE.Group(), cx = wx(ring.x) + CELL / 2, cz = wz(ring.y) + CELL / 2, W = 2.6;
+  const px = wx(x), pz = wz(y);
+  DIRS.forEach(([dx, dy]) => { // Zufahrten nach draussen
+    const n = key(x + dx, y + dy);
+    if (!roads.has(n) || sameRing(n, key(x, y))) return;
+    box(g, dx ? 2 : W, .055, dx ? W : 2, 0x6b7078, px + dx, .028, pz + dy);
+  });
+  if (x === ring.x && y === ring.y) { // die runde Mitte zeichnet nur das erste Feld
+    cyl(g, 4, .06, 0x6b7078, cx, .03, cz, 4, 40);
+    cyl(g, 1.75, .14, 0xf4f4f4, cx, .08, cz, 1.75, 32); cyl(g, 1.45, .2, 0x8fcf5a, cx, .11, cz, 1.45, 32);
+    ball(g, .6, 0x3f9b3c, cx, .55, cz);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; ball(g, .16, i % 2 ? 0xff5d8f : 0xffc928, cx + Math.cos(a), .27, cz + Math.sin(a)); }
+    for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; box(g, .12, .02, .55, 0xffffff, cx + Math.cos(a) * 2.45, .07, cz + Math.sin(a) * 2.45).rotation.y = -a; }
+  }
+  return g;
+}
 function roadMesh(x, y) {
+  const round = ringMap.get(key(x, y));
+  if (round) return ringMesh(x, y, round);
   const g = new THREE.Group(), has = d => roads.has(key(x + DIRS[d][0], y + DIRS[d][1])), H = CELL / 2, W = 2.6;
   const px = wx(x), pz = wz(y), edge = (H - W / 2);
   if (tracks.has(key(x, y))) { // Bahnuebergang: Belag zwischen und neben den Schienen, quer zum Gleis
@@ -1819,7 +1888,7 @@ function traffic(dt) {
       const want = Math.min(10, Math.ceil(net.length / 2));
       for (let i = 0; i < want && cabs.length < MAX_CABS; i++, nr++) {
         const tractor = farm && i % 2 === 0; // mit Bauernhof ist jedes zweite Fahrzeug ein Traktor
-        let c = old.find(o => o.tractor === tractor && net.includes(o.from) && net.includes(o.to) && roadNext(o.from).includes(o.to));
+        let c = old.find(o => o.tractor === tractor && net.includes(o.from) && net.includes(o.to) && roadNext(o.from).includes(o.to) && (!sameRing(o.from, o.to) || ringMap.get(o.from).next === o.to));
         if (c) old.splice(old.indexOf(c), 1);
         else {
           // verteilt ueber das Netz starten, nie dort, wo schon eins faehrt
@@ -1827,7 +1896,7 @@ function traffic(dt) {
           const free = net.filter(k => !tracks.has(k) && roadNext(k).length && !taken.includes(k));
           const from = free[Math.floor((i + .5) / want * free.length)];
           if (!from) continue;
-          c = { g: tractor ? makeTractor(nr) : makeAuto(nr), tractor, from, to: roadNext(from)[i % roadNext(from).length], u: 0, x: null, wait: 0 };
+          c = { g: tractor ? makeTractor(nr) : makeAuto(nr), tractor, from, to: ringMap.get(from)?.next ?? roadNext(from)[i % roadNext(from).length], u: 0, x: null, wait: 0 };
           scene.add(c.g);
         }
         cabs.push(c);
@@ -1837,25 +1906,34 @@ function traffic(dt) {
   }
   cabs.forEach((c, i) => {
     const p = boatPoint(c.from), q = boatPoint(c.to), dx = (q.x - p.x) / CELL, dz = (q.z - p.z) / CELL;
-    const tx = p.x + (q.x - p.x) * c.u - dz * .6, tz = p.z + (q.z - p.z) * c.u + dx * .6; // rechte Spur
-    if (c.x === null) { c.x = tx; c.z = tz; c.yaw = Math.atan2(dx, dz); }
+    let tx = p.x + (q.x - p.x) * c.u - dz * .6, tz = p.z + (q.z - p.z) * c.u + dx * .6, heading = Math.atan2(dx, dz); // rechte Spur
+    if (sameRing(c.from, c.to)) { // im Kreisel auf dem Bogen fahren
+      const r = ringMap.get(c.from), cx = wx(r.x) + CELL / 2, cz = wz(r.y) + CELL / 2;
+      const a = Math.atan2(p.z - cz, p.x - cx), b = Math.atan2(q.z - cz, q.x - cx), turn = Math.atan2(Math.sin(b - a), Math.cos(b - a)), w = a + turn * c.u;
+      tx = cx + Math.cos(w) * 3.1; tz = cz + Math.sin(w) * 3.1; heading = Math.atan2(-Math.sin(w) * turn, Math.cos(w) * turn);
+    }
+    if (c.x === null) { c.x = tx; c.z = tz; c.yaw = heading; }
     // Faehrt ein anderes dicht davor in dieselbe Richtung oder ist es gerade an der Kreuzung? Dann warten
     const blocked = cabs.some((o, j) => {
       if (o === c || o.x === null) return false;
       const ox = o.x - c.x, oz = o.z - c.z, far = Math.hypot(ox, oz);
       if (far > 2.4 || ox * dx + oz * dz <= 0) return false;
+      if (sameRing(c.from, c.to) && !sameRing(o.from, o.to)) return false; // wer im Kreisel ist, hat Vorfahrt
       return Math.cos(o.yaw - c.yaw) > -.5 && (j < i || Math.cos(o.yaw - c.yaw) > .5);
     });
-    c.wait = blocked ? c.wait + dt : 0;
+    c.wait = blocked || (ringMap.has(c.to) && !sameRing(c.from, c.to) && c.u >= .29 && c.u <= .3) ? c.wait + dt : 0;
     // nicht auffahren: hinter einem in gleicher Richtung wird immer gewartet, nur Kreuzungs-Patt loest sich auf
     const queued = blocked && cabs.some(o => o !== c && o.x !== null && Math.hypot(o.x - c.x, o.z - c.z) < 2.4 && (o.x - c.x) * dx + (o.z - c.z) * dz > 0 && Math.cos(o.yaw - c.yaw) > .5);
     const onRails = [...gates.values()].find(q => inside(c, q.p));
-    if (onRails || !blocked || (c.wait > 3 && !queued)) { // auf den Schienen wird nie gewartet
-      const stop = !onRails && gates.get(c.to)?.closed && c.u <= .41; // vor der Schranke halten
+    if (onRails || !blocked || (c.wait > 3 && !queued) || c.wait > 8) { // auf den Schienen wird nie gewartet
+      const enter = ringMap.has(c.to) && !sameRing(c.from, c.to) && c.u <= .3 && c.wait < 6 // vor dem Kreisel: wer drin ist, faehrt zuerst
+        && cabs.some(o => o !== c && o.x !== null && sameRing(o.to, c.to) && sameRing(o.from, c.to) && Math.hypot(o.x - q.x, o.z - q.z) < 3.4);
+      if (enter) c.wait += dt;
+      const stop = enter || (!onRails && gates.get(c.to)?.closed && c.u <= .41); // vor der Schranke halten
       const pace = dt * (c.tractor ? .34 : .45) * (onRails?.closed ? 3.5 : 1); // Zug kommt: zuegig raeumen
-      c.u = stop ? Math.min(.4, c.u + pace) : c.u + pace;
+      c.u = stop ? Math.min(enter ? .3 : .4, c.u + pace) : c.u + pace;
       if (c.u >= 1) { // abbiegen, wo es abzweigt; umkehren nur am Ende
-        const next = roadNext(c.to).filter(n => n !== c.from);
+        const next = turns(c.from, c.to);
         const to = next[Math.floor(Math.random() * next.length)] || c.from;
         c.from = c.to; c.to = to; c.u -= 1;
       }
@@ -1863,7 +1941,7 @@ function traffic(dt) {
     c.tx = tx; c.tz = tz;
     const ease = 1 - Math.exp(-dt * (onRails?.closed ? 12 : 4));
     c.x += (tx - c.x) * ease; c.z += (tz - c.z) * ease;
-    const want = Math.atan2(dx, dz);
+    const want = heading;
     c.yaw += Math.atan2(Math.sin(want - c.yaw), Math.cos(want - c.yaw)) * ease;
     c.g.position.set(c.x, tracks.has(Math.hypot(tx - p.x, tz - p.z) < CELL / 2 ? c.from : c.to) ? .17 : .02, c.z); c.g.rotation.y = c.yaw;
   });
@@ -1902,6 +1980,7 @@ function load(d) {
   things = new Map(d.things.map(o => [key(o.x + dx, o.y + dy), { ...o, x: o.x + dx, y: o.y + dy }]));
   water = new Set((d.water || []).map(([x, y]) => key(x + dx, y + dy)));
   roads = new Set((d.roads || []).map(([x, y]) => key(x + dx, y + dy)));
+  mendRoads();
 }
 function loadPreset(id) {
   tracks = new Map(); things = new Map(); water = new Set(); roads = new Set(); PRESETS[id].make();
@@ -2931,8 +3010,9 @@ function apply(c, dragging) {
   }
   else if (roads.has(k) && !(['road', 'erase'].includes(tool) || (tool === 'track' && !water.has(k)) || (tool === 'water' && !t))) { nope(c); if (!dragging) say('Da ist eine Straße. Stell es daneben.'); }
   else if (tool === 'road') {
-    if (!o && !(water.has(k) && t) && (!t || isStraight(t))) { if (!roads.has(k)) { roads.add(k); redrawAround(c.x, c.y); sfx.pop(); } }
-    else if (!dragging) { nope(c); say('Die Straße passt hier nicht. Nimm die Wiese, den Fluss oder ein gerades Gleis.'); }
+    if (roads.has(k)) { /* liegt schon */ }
+    else if (!o && !(water.has(k) && t) && roadFits(k)) { roads.add(k); redrawAround(c.x, c.y); sfx.pop(); }
+    else if (!dragging) { nope(c); say(t ? 'Male die Straße quer über ein gerades Gleis. Fang daneben an.' : 'Die Straße passt hier nicht.'); }
   }
   else if (tool === 'track') {
     if (!dragging && threeWay(t)) turnSwitch(t);
@@ -2944,6 +3024,7 @@ function apply(c, dragging) {
     else if (!dragging && isMouth(t)) turnMouth(t);
     else if (!dragging && onBridge(t)) nextBridge(t);
     else if (!dragging && o) { nope(c); say('Da steht schon etwas.'); }
+    else if (!t && roads.has(k)) { nope(c); say('Das Gleis darf nur gerade quer über die Straße.'); }
   } else if (tool === 'water') {
     if (!o && !water.has(k)) { water.add(k); redrawAround(c.x, c.y); sfx.pop(); }
     else if (!dragging && o) { nope(c); say('Da steht schon etwas.'); }
