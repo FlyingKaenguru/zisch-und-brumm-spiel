@@ -735,7 +735,11 @@ function redraw(k) {
       // Weg nach oben als [Hoehe, Abstand von der Mitte]; am Tunnel auf der Seite ohne Gleis-Abzweig
       const rock = o.type === 'tunnel', side = rock && m.userData.open?.includes(1) ? -1 : 1;
       const way = rock ? [[0, 2.95], [2.6, 2.85], [4.2, 2.1], [5, .7]] : o.type === 'tree' && o.variant === 6 ? [[0, .8], [2.6, .75]] : [[0, 1.35], [2.4, .9]];
-      m.userData.climber = { kid, way, side, t: (o.x * 3 + o.y * 5) % 11 }; climb(m.userData.climber, 0);
+      const beach = o.type === 'tree' && o.variant === 6 && atWater(o.x, o.y), castle = beach ? sandcastle() : null;
+      if (castle) m.add(castle);
+      const fruit = o.type === 'tree' && o.variant >= 3 && o.variant <= 5 ? harvest(o.variant) : null;
+      if (fruit) m.add(fruit.g);
+      m.userData.climber = { kid, way, side, castle, fruit, t: beach ? 0 : (o.x * 3 + o.y * 5) % 11 }; climb(m.userData.climber, 0);
     }
     if (o.type === 'field') { // auch erst nach dem Backen: auf jedem Feld arbeitet jemand
       m.userData.worker = makeWorker(o); m.add(m.userData.worker.man); work(m.userData.worker, 0);
@@ -744,15 +748,53 @@ function redraw(k) {
   }
   world.add(g); objMap.set(k, g);
 }
+// Korb neben dem Baum; das Gepflueckte landet Stueck fuer Stueck darin
+function harvest(v) {
+  const g = new THREE.Group(), color = [0xe3262f, 0xb3123f, 0x8a4f26][v - 3];
+  const piece = () => { const p = new THREE.Group(); if (v === 3) ball(p, .17, color, 0, 0, 0); else if (v === 4) for (const d of [-.09, .09]) ball(p, .11, color, d, 0, 0); else box(p, .24, .32, .09, color, 0, 0, 0); bake(p); g.add(p); return p; };
+  const basket = new THREE.Group(); cyl(basket, .28, .34, 0x9a6a35, .7, .17, 1.45, .4, 12); bake(basket); g.add(basket);
+  const full = [[-.16, -.08], [.16, -.08], [0, .14], [-.18, .14], [.18, .15], [0, -.02]].map(([x, z], i) => { const p = piece(); p.position.set(.7 + x, i < 5 ? .38 : .5, 1.45 + z); return p; });
+  return { g, full, hand: piece() };
+}
+function pick(c) { // nach oben greifen, pfluecken, in den Korb legen; sechs Mal, dann ist er voll
+  const t = c.t % 3, round = Math.floor(c.t / 3), reach = t < 1.4, u = reach ? 0 : Math.min(1, (t - 1.4) / 1.1);
+  c.kid.position.set(-.1, reach ? Math.abs(Math.sin(t * 6)) * .12 : 0, 1.3); c.kid.rotation.order = 'YXZ';
+  c.kid.rotation.set(reach ? 0 : Math.sin(u * Math.PI) * .45, reach ? Math.PI : Math.PI / 2, 0); // erst zum Baum, dann zum Korb
+  c.fruit.full.forEach((p, i) => p.visible = i < round + (u >= 1 ? 1 : 0));
+  const h = c.fruit.hand; h.visible = t > .7 && u < 1;
+  h.position.set(-.1 + u * .8, 1.6 - u * 1.1 + Math.sin(u * Math.PI) * .3, .95 + u * .5);
+  c.kid.traverse(o => { if (o.name !== 'arm') return; const s = o.userData.side; o.rotation.x = reach ? 0 : -1.1; o.rotation.z = reach ? s * (2.7 + Math.sin(t * 8 + s) * .25) : s * .25; });
+}
+function sandcastle() {
+  const g = new THREE.Group(), SAND = 0xd9b366;
+  const part = fill => { const p = new THREE.Group(); fill(p); bake(p); g.add(p); }; // Teile erscheinen nacheinander
+  part(p => box(p, .95, .22, .95, SAND, 0, .14, 0));
+  for (const [x, z] of [[-.42, -.42], [.42, -.42], [-.42, .42], [.42, .42]]) part(p => { cyl(p, .17, .46, SAND, x, .26, z, .14, 10); cyl(p, .19, .18, 0xc99a4c, x, .57, z, 0, 10); });
+  part(p => { cyl(p, .28, .62, SAND, 0, .55, 0, .23, 12); box(p, .14, .2, .05, 0x8a6a35, 0, .14, .49); });
+  part(p => { cyl(p, .025, .5, 0x6b4226, 0, 1.1, 0, .025, 6); box(p, .34, .2, .03, 0xe8443a, .17, 1.24, 0); });
+  g.position.set(.75, 0, 1.25);
+  return g;
+}
+function build(c) { // kniet daneben und klopft den Sand fest
+  const t = c.t, n = c.castle.children.length;
+  c.castle.children.forEach((p, i) => p.visible = t >= (i + .5) * 11 / n);
+  const busy = t < 11;
+  c.kid.position.set(-.3, busy ? -.12 : Math.abs(Math.sin(t * 7)) * .25, 1.25); // fertig: Freudenhuepfer
+  c.kid.rotation.set(busy ? .22 + Math.sin(t * 6) * .12 : 0, busy ? Math.PI / 2 : 0, 0);
+  c.kid.rotation.order = 'YXZ';
+  c.kid.traverse(o => { if (o.name !== 'arm') return; const s = o.userData.side; o.rotation.z = s * (busy ? .25 : 2.5); o.rotation.x = busy ? -1.15 - Math.sin(t * 8 + s) * .45 : 0; });
+}
 // Hochklettern, oben umdrehen und winken, wieder herunter, kurz verschnaufen
 function climb(c, dt) {
-  c.t = (c.t + dt) % 12;
-  const t = c.t, u = t < 5 ? t / 5 : t < 8 ? 1 : t < 11 ? (11 - t) / 3 : 0, top = t >= 5 && t < 8;
+  c.t = (c.t + dt) % (c.fruit ? 18 : c.castle ? 26 : 12);
+  if (c.fruit) return pick(c); // Obstbaum: gepflueckt wird von unten
+  if (c.castle && c.t < 14) return build(c); // am Strand: erst eine Sandburg, dann auf die Palme
+  const t = c.castle ? c.t - 14 : c.t, u = t < 5 ? t / 5 : t < 8 ? 1 : t < 11 ? (11 - t) / 3 : 0, top = t >= 5 && t < 8;
   const n = c.way.length - 1, i = Math.min(n - 1, Math.floor(u * n)), f = u * n - i, [a, b] = [c.way[i], c.way[i + 1]];
   c.kid.position.set(0, a[0] + (b[0] - a[0]) * f, c.side * (a[1] + (b[1] - a[1]) * f));
   const out = c.side > 0 ? 0 : Math.PI, moving = t < 5 || (t >= 8 && t < 11);
   c.kid.rotation.set(0, moving ? out + Math.PI : out, 0); // beim Klettern schaut es zum Baum oder Fels
-  c.kid.traverse(o => { if (o.name === 'arm') o.rotation.z = o.userData.side * (moving ? 2.5 + Math.sin(t * 9) * .4 * o.userData.side : top ? 2.5 + Math.sin(t * 10) * .35 : .3); });
+  c.kid.traverse(o => { if (o.name === 'arm') { o.rotation.x = 0; o.rotation.z = o.userData.side * (moving ? 2.5 + Math.sin(t * 9) * .4 * o.userData.side : top ? 2.5 + Math.sin(t * 10) * .35 : .3); } });
 }
 // Feldarbeit: mit Strohhut in einer Furche hin und her, abwechselnd ernten, hacken, saeen
 function makeWorker(o) {
@@ -853,7 +895,8 @@ function addTrack(x, y) {
 function erase(x, y) {
   const k = key(x, y);
   const thing = things.get(k);
-  if (thing?.people) { delete thing.people; waitingAt.delete(k); redraw(k); return true; }
+  if (thing?.climb !== undefined) { delete thing.climb; redraw(k); return true; } // erst das Kind, beim naechsten Mal der Baum
+  if (thing?.people) { if (!--thing.people) delete thing.people; waitingAt.delete(k); redraw(k); return true; } // Fahrgaeste einzeln
   if (things.delete(k)) { redrawAround(x, y); return true; }
   const c = tracks.get(k);
   if (c && roads.delete(k)) { redrawAround(x, y); return true; } // am Bahnuebergang geht zuerst die Strasse weg
@@ -2743,11 +2786,15 @@ function paintTunnel(x, y, v) {
   todo.forEach(o => o.variant = v);
   todo.forEach(o => redrawAround(o.x, o.y));
 }
+const wiped = new Set();
 function apply(c, dragging) {
   const k = key(c.x, c.y), o = things.get(k), t = tracks.get(k);
   $('hand').classList.add('hidden');
   if (isGate(c) && tool !== 'erase' && tool !== 'track') { if (!dragging) { nope(c); say('Hier geht es zur Drehscheibe.'); } return; }
   if (tool === 'erase') {
+    if (!dragging) wiped.clear();
+    if (wiped.has(k)) return; // ein wackliger Finger wischt nicht zweimal dasselbe Feld
+    wiped.add(k);
     const stray = !o && !t && !water.has(k) && !roads.has(k) && strayAt(k);
     if (stray ? erase(stray.x, stray.y) : erase(c.x, c.y)) sfx.off();
   }
@@ -2755,7 +2802,7 @@ function apply(c, dragging) {
     if (dragging) return;
     if (o.climb === 2) delete o.climb; else o.climb = (o.climb ?? -1) + 1;
     redraw(k); sfx.pop(); bounce.set(k, 0);
-    if (o.climb !== undefined) say(o.type === 'tree' ? 'Da klettert jemand auf den Baum!' : 'Da klettert jemand auf den Felsen!');
+    if (o.climb !== undefined) say(o.type === 'tree' && o.variant === 6 && atWater(c.x, c.y) ? 'Jemand baut eine Sandburg!' : o.type === 'tree' && o.variant >= 3 && o.variant <= 5 ? ['Äpfel pflücken!', 'Kirschen pflücken!', 'Schokolade pflücken! Mmmh.'][o.variant - 3] : o.type === 'tree' ? 'Da klettert jemand auf den Baum!' : 'Da klettert jemand auf den Felsen!');
   }
   else if (tool === 'person' && o?.type === 'station') {
     if (dragging) return;
@@ -2805,6 +2852,7 @@ function apply(c, dragging) {
     if (tool === 'tree') { // am Wasser kommt zuerst die Palme
       const beach = atWater(c.x, c.y);
       variant = o ? (o.variant + 1) % (beach ? 7 : 6) : beach ? 6 : 0;
+      if (variant === 2) variant = 3; // die dunkle Tanne sah aus wie die erste
       if (o || beach) say(TREES[variant]);
     }
     if (tool === 'field') { if (o) crop = variant; else variant = crop; if (!dragging) say(CROPS[variant]); }
