@@ -1749,9 +1749,9 @@ function roadMesh(x, y) {
   if (round) return ringMesh(x, y, round);
   const g = new THREE.Group(), has = d => roads.has(key(x + DIRS[d][0], y + DIRS[d][1])), H = CELL / 2, W = 2.6;
   const px = wx(x), pz = wz(y), edge = (H - W / 2);
-  if (tracks.has(key(x, y))) { // Bahnuebergang: Belag zwischen und neben den Schienen, quer zum Gleis
-    const alongX = canSail(key(x, y), 1); // Autos fahren in x-Richtung
-    if (alongX || canSail(key(x, y), 0)) {
+  if (tracks.has(key(x, y)) || feederCross.has(key(x, y))) { // Bahnuebergang: Belag zwischen und neben den Schienen, quer zum Gleis
+    const alongX = feederCross.get(key(x, y)) ?? canSail(key(x, y), 1); // Autos fahren in x-Richtung
+    if (feederCross.has(key(x, y)) || alongX || canSail(key(x, y), 0)) {
       for (const [at, w] of [[0, .9], [-1.3, 1.4], [1.3, 1.4]]) box(g, alongX ? w : W, .18, alongX ? W : w, 0x6b7078, px + (alongX ? at : 0), .09, pz + (alongX ? 0 : at));
       return g;
     }
@@ -1825,9 +1825,9 @@ function trainTiles() { // Felder unter dem Zug und bis zwei Felder in Fahrtrich
 function crossings(dt) {
   const seen = new Set(), ahead = trainTiles();
   for (const k of roads) {
-    if (!tracks.has(k)) continue;
-    const alongX = canSail(k, 1);
-    if (!alongX && !canSail(k, 0)) continue;
+    if (!tracks.has(k) && !feederCross.has(k)) continue;
+    const alongX = feederCross.get(k) ?? canSail(k, 1);
+    if (!feederCross.has(k) && !alongX && !canSail(k, 0)) continue;
     seen.add(k);
     let c = gates.get(k);
     if (c && c.alongX !== alongX) { scene.remove(c.g); c = null; }
@@ -1943,7 +1943,7 @@ function traffic(dt) {
     c.x += (tx - c.x) * ease; c.z += (tz - c.z) * ease;
     const want = heading;
     c.yaw += Math.atan2(Math.sin(want - c.yaw), Math.cos(want - c.yaw)) * ease;
-    c.g.position.set(c.x, tracks.has(Math.hypot(tx - p.x, tz - p.z) < CELL / 2 ? c.from : c.to) ? .17 : .02, c.z); c.g.rotation.y = c.yaw;
+    c.g.position.set(c.x, (k => tracks.has(k) || feederCross.has(k))(Math.hypot(tx - p.x, tz - p.z) < CELL / 2 ? c.from : c.to) ? .17 : .02, c.z); c.g.rotation.y = c.yaw;
   });
 }
 
@@ -2605,14 +2605,20 @@ function drawDepot(moving = fleet.active) {
 // Kuerzester Weg ueber freie Felder von jedem Abstellgleis zur Strecke
 function feederRoute() {
   const goal = longest(), dist = new Map(), next = new Map(), todo = [];
-  goal.forEach(t => { dist.set(key(t.x, t.y), 0); todo.push(t); });
+  goal.filter(t => !roads.has(key(t.x, t.y))).forEach(t => { dist.set(key(t.x, t.y), 0); todo.push(t); });
   while (todo.length) {
     todo.sort((a, b) => dist.get(key(a.x, a.y)) - dist.get(key(b.x, b.y)));
     const c = todo.shift(), here = key(c.x, c.y);
     DIRS.forEach(([dx, dy], d) => {
       const x = c.x + dx, y = c.y + dy, k = key(x, y);
       if (x < 0 || y < 0 || x >= COLS || y >= ROWS || tracks.has(k) || things.has(k)) return;
-      const cost = dist.get(here) + (roads.has(k) ? 50 : water.has(k) ? 6 : 1);
+      if (roads.has(k)) { // ueber die Strasse nur gerade und quer: gleich bis auf die andere Seite
+        const x2 = x + dx, y2 = y + dy, k2 = key(x2, y2), far = dist.get(here) + 51;
+        if (water.has(k) || !underRoad(k, d) || x2 < 0 || y2 < 0 || x2 >= COLS || y2 >= ROWS || tracks.has(k2) || things.has(k2) || roads.has(k2)) return;
+        if (far < (dist.get(k2) ?? 1e9)) { dist.set(k2, far); next.set(k2, opp(d)); todo.push({ x: x2, y: y2 }); }
+        return;
+      }
+      const cost = dist.get(here) + (water.has(k) ? 6 : 1);
       if (cost < (dist.get(k) ?? 1e9)) { dist.set(k, cost); next.set(k, opp(d)); todo.push({ x, y }); }
     });
   }
@@ -2620,14 +2626,14 @@ function feederRoute() {
   const cells = [];
   if (!dist.has(key(x, y))) return null;
   for (let guard = 0; guard < 80 && !tracks.has(key(x, y)); guard++) {
-    const d = next.get(key(x, y));
+    const d = roads.has(key(x, y)) ? opp(from) : next.get(key(x, y)); // auf der Strasse geradeaus
     cells.push(mkSeg({ x, y }, from, d));
     x += DIRS[d][0]; y += DIRS[d][1]; from = opp(d);
   }
   const t = tracks.get(key(x, y));
   return t ? { cells, join: t, from } : null;
 }
-let depotT = null; // t.depot = Seite, an der es zum Lokwechsel geht
+let depotT = null, feederCross = new Map(); // feederCross: Strassenfelder, die das Anschlussgleis kreuzt
 function stubEnd(t, d) { // endet dieser Weg ohne Weiche an einem Prellbock?
   let c = nb(t, d), i = opp(d);
   for (let n = 0; c && n < 300; n++) {
@@ -2674,6 +2680,9 @@ function drawFeeder() {
   if (before) redraw(before);
   if (feederAt) redraw(feederAt.k);
   markDepotSwitch(route);
+  const over = new Map((route?.cells || []).filter(c => roads.has(key(c.x, c.y))).map(c => [key(c.x, c.y), c.in % 2 === 0])); // true: Autos fahren in x-Richtung
+  const changed = [...over, ...feederCross].filter(([k, v]) => over.get(k) !== feederCross.get(k)).map(e => e[0]);
+  feederCross = over; changed.forEach(redraw);
   linksDirty = false;
   if (route) {
     const t = route.join, sides = [...t.links].filter(d => d !== route.from), out = sides[t.flip ? sides.length - 1 : 0];
