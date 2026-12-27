@@ -1867,10 +1867,62 @@ for (const [id, icon, text] of TOOLS) {
   b.onclick = () => {
     sfx.pop();
     if (id === 'go') return startDrive();
+    const again = tool === id && openPick === id;
     selectTool(id); say(text);
+    if (again) closePick(); else showPick(id);
   };
   $(id === 'erase' || id === 'go' ? 'actions' : 'parts').append(b);
 }
+/* ---------- Sprechblase: alle Sorten eines Bauteils zum direkt Aussuchen ---------- */
+const picked = {}; // ausgesuchte Sorte je Bauteil; ohne Auswahl gilt wie bisher "nochmal tippen"
+const SORTS = {
+  house: ['Ein rotes Haus.', 'Ein blaues Haus.', 'Ein gelbes Haus.'],
+  tree: TREES, animal: ['Eine Kuh.', 'Ein Schaf.', 'Ein Schwein.'], person: ['Ein Kind in Rot.', 'Ein Kind in Blau.', 'Ein Kind in Grün.'],
+  wagon: ['Der Bauwagen. Spiel eins.', 'Der Bauwagen. Spiel zwei.', 'Der Bauwagen. Spiel drei.'],
+  tunnel: ['Grauer Stein.', 'Sandstein.', 'Roter Fels.', 'Ein Berg mit Schnee.'],
+  farm: ['Die Scheune.', 'Das Bauernhaus.', 'Der Stall.'], field: CROPS,
+  balloon: ['Der erste Ballon.', 'Der zweite Ballon.', 'Der dritte Ballon.'],
+};
+const sortPics = new Map();
+function sortPicture(type, v) {
+  const id = type + v;
+  if (!sortPics.has(id)) {
+    const model = type === 'person' ? person([0xe8443a, 0x2f7fe0, 0x35a852][v]) : type === 'balloon' ? balloonModel(v)
+      : type === 'tunnel' ? BUILD.tunnel(v, false, false, []) : type === 'tree' && v === 6 ? palm([[1, 0], [-1, 0]]) : BUILD[type](v);
+    const size = new THREE.Box3().setFromObject(model), mid = size.getCenter(new THREE.Vector3()), r = size.getSize(new THREE.Vector3()).length() / 2;
+    const dir = new THREE.Vector3(...(type === 'field' ? [0, 1, .75] : type === 'person' ? [.15, .15, 1] : [.45, .45, 1])).normalize();
+    sortPics.set(id, snap(model, 120, 120, mid.clone().addScaledVector(dir, r * (type === 'farm' ? 2.9 : 3.7)).toArray(), mid.toArray()).src); // passt jedes Teil ganz ins Bild
+  }
+  const img = new Image(); img.src = sortPics.get(id); img.alt = '';
+  return img;
+}
+let openPick = null;
+function closePick() { openPick = null; $('pick').classList.add('hidden'); }
+function showPick(id) {
+  closePick();
+  if (!SORTS[id]) return;
+  const box = $('pick'), list = $('picks');
+  list.replaceChildren();
+  SORTS[id].forEach((name, v) => {
+    if (id === 'tree' && v === 2) return; // die dunkle Tanne sah aus wie die erste
+    const b = document.createElement('button'); b.dataset.sort = v; b.setAttribute('aria-label', name); b.append(sortPicture(id, v));
+    if (picked[id] === v) b.className = 'on';
+    b.onclick = () => { sfx.pop(); say(name); picked[id] = v; if (id === 'field') crop = v; closePick(); };
+    list.append(b);
+  });
+  openPick = id; box.classList.remove('hidden');
+  list.style.setProperty('--cols', Math.min(list.children.length, list.children.length > 6 ? 5 : list.children.length === 4 ? 2 : 3));
+  // ueber der Leiste, im Querformat links daneben; die Spitze zeigt auf den Knopf
+  const bar = $('parts').getBoundingClientRect(), btn = document.querySelector(`#parts button[data-tool=${id}]`).getBoundingClientRect();
+  const w = box.offsetWidth, h = box.offsetHeight, side = bar.left > w + 24, clamp = (v, max) => Math.max(8, Math.min(v, max - 8));
+  const x = side ? bar.left - w - 16 : clamp(btn.left + btn.width / 2 - w / 2, innerWidth - w), y = side ? clamp(btn.top + btn.height / 2 - h / 2, innerHeight - h) : bar.top - h - 14;
+  box.style.left = x + 'px'; box.style.top = y + 'px'; box.classList.toggle('side', side);
+  const tip = $('pickTip').style;
+  tip.left = side ? '' : btn.left + btn.width / 2 - x - 11 + 'px'; tip.top = side ? btn.top + btn.height / 2 - y - 11 + 'px' : '';
+}
+// woanders hintippen: Blase zu (der Tipp wirkt trotzdem)
+addEventListener('pointerdown', e => { if (openPick && !e.target.closest?.(`#pick, #parts button[data-tool=${openPick}]`)) closePick(); }, true);
+addEventListener('resize', closePick);
 let lastTool = 'track';
 function selectTool(id) {
   tool = id;
@@ -2800,7 +2852,9 @@ function apply(c, dragging) {
   }
   else if (tool === 'person' && (o?.type === 'tree' || o?.type === 'tunnel')) { // hinaufklettern: rot, blau, gruen, wieder weg
     if (dragging) return;
-    if (o.climb === 2) delete o.climb; else o.climb = (o.climb ?? -1) + 1;
+    const color = picked.person;
+    if (color !== undefined && o.climb !== color) o.climb = color;
+    else if (color !== undefined || o.climb === 2) delete o.climb; else o.climb = (o.climb ?? -1) + 1;
     redraw(k); sfx.pop(); bounce.set(k, 0);
     if (o.climb !== undefined) say(o.type === 'tree' && o.variant === 6 && atWater(c.x, c.y) ? 'Jemand baut eine Sandburg!' : o.type === 'tree' && o.variant >= 3 && o.variant <= 5 ? ['Äpfel pflücken!', 'Kirschen pflücken!', 'Schokolade pflücken! Mmmh.'][o.variant - 3] : o.type === 'tree' ? 'Da klettert jemand auf den Baum!' : 'Da klettert jemand auf den Felsen!');
   }
@@ -2833,12 +2887,12 @@ function apply(c, dragging) {
   } else if (dragging && tool !== 'tunnel') return;
   else if (tool === 'tunnel') {
     if (o?.type === 'tunnel') { // nochmal tippen: andere Gesteinsart
-      if (!dragging) { const v = (o.variant + 1) % VARIANTS.tunnel; paintTunnel(c.x, c.y, v); sfx.pop(); say(['Grauer Stein.', 'Sandstein.', 'Roter Fels.', 'Ein Berg mit Schnee.'][v]); }
+      if (!dragging) { const v = picked.tunnel !== undefined && picked.tunnel !== o.variant ? picked.tunnel : (o.variant + 1) % VARIANTS.tunnel; paintTunnel(c.x, c.y, v); sfx.pop(); say(['Grauer Stein.', 'Sandstein.', 'Roter Fels.', 'Ein Berg mit Schnee.'][v]); }
     }
     else if (t && isStraight(t) && !o && !water.has(k)) { // an einen Tunnel angebaut: dessen Gesteinsart gilt
       put(c.x, c.y, 'tunnel', 0);
       const d = [0, 1, 2, 3].find(d => joins(things.get(k), d));
-      paintTunnel(c.x, c.y, d === undefined ? 0 : things.get(key(c.x + DIRS[d][0], c.y + DIRS[d][1])).variant);
+      paintTunnel(c.x, c.y, picked.tunnel ?? (d === undefined ? 0 : things.get(key(c.x + DIRS[d][0], c.y + DIRS[d][1])).variant));
       sfx.pop();
     }
     else if (!dragging) { nope(c); say('Der Tunnel braucht ein gerades Gleis.'); }
@@ -2849,13 +2903,17 @@ function apply(c, dragging) {
   else {
     if (dragging && tool === 'field' && o) return;
     let variant = o && o.type === tool ? (o.variant + 1) % VARIANTS[tool] : tool === 'wagon' ? [...things.values()].filter(q => q.type === 'wagon').length % 3 : 0;
-    if (tool === 'tree') { // am Wasser kommt zuerst die Palme
+    const want = tool === 'field' ? undefined : picked[tool];
+    if (want !== undefined && o?.variant !== want) variant = want;
+    if (tool === 'tree' && want === 6 && !atWater(c.x, c.y)) { nope(c); if (!dragging) say('Die Palme wächst nur am Wasser.'); return; }
+    if (tool === 'tree' && want !== undefined && o?.variant !== want) say(TREES[want]);
+    else if (tool === 'tree') { // am Wasser kommt zuerst die Palme
       const beach = atWater(c.x, c.y);
       variant = o ? (o.variant + 1) % (beach ? 7 : 6) : beach ? 6 : 0;
       if (variant === 2) variant = 3; // die dunkle Tanne sah aus wie die erste
       if (o || beach) say(TREES[variant]);
     }
-    if (tool === 'field') { if (o) crop = variant; else variant = crop; if (!dragging) say(CROPS[variant]); }
+    if (tool === 'field') { if (o) { variant = picked.field !== undefined && o.variant !== crop ? crop : variant; crop = variant; } else variant = crop; if (!dragging) say(CROPS[variant]); }
     if (tool === 'farm' && !o) say(roads.size ? 'Der Bauernhof! Da kommt der Traktor.' : 'Der Bauernhof! Male eine Straße, dann fährt der Traktor.');
     put(c.x, c.y, tool, variant); if (tool === 'tree' && o?.climb !== undefined) things.get(k).climb = o.climb; redraw(k); sfx.pop(); bounce.set(k, 0);
     if (tool === 'animal') [sfx.moo, sfx.maeh, sfx.grunz][variant]();
