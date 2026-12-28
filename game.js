@@ -341,7 +341,54 @@ function pet(v) {
   body.add(head); g.add(body); g.userData = { body, head, legs };
   return g;
 }
+// Am Ufer: 0 Sprungsteg, 1 Bootssteg, 2 Angelsteg, 3 Enten im Schilf. +z zeigt ins Wasser, das Ufer liegt bei z = -2
+function dock(v) {
+  const g = new THREE.Group(), still = new THREE.Group(), moving = [], W = 0x9a6a3c, D = 0x6e4a28;
+  g.add(still); g.userData.scene = moving;
+  const add = (kind, o, phase = 0) => { g.add(o); moving.push({ o, kind, phase, y: o.position.y }); return o; };
+  const ring = (x, z) => { const r = new THREE.Mesh(new THREE.TorusGeometry(.4, .06, 6, 20), new THREE.MeshLambertMaterial({ color: 0xffffff })); r.rotation.x = Math.PI / 2; const h = new THREE.Group(); h.add(r); h.position.set(x, WATER + .08, z); h.visible = false; return h; };
+  const kid = c => { const p = person([0xe8443a, 0x2f7fe0, 0x35a852][c]); p.scale.setScalar(.65); return p; };
+  if (v < 3) {
+    for (let i = 0; i < 9; i++) box(still, 1.05, .09, .2, i % 2 ? W : 0xb07c48, 0, .18, -2.35 + i * .23);
+    for (const x of [-.45, .45]) for (const z of [-1.5, -.5]) cyl(still, .09, 1.1, D, x, -.35, z);
+  }
+  if (v === 0) { // Sprungsteg: einer springt ins Wasser, einer schaut zu
+    const jumper = kid(1); add('dive', jumper);
+    const friend = kid(2); friend.position.set(-.3, .23, -1.7); still.add(friend);
+    add('splash', ring(0, .65));
+  } else if (v === 1) { // Bootssteg: einer steigt ins Ruderboot
+    const boat = new THREE.Group();
+    cyl(boat, .42, .26, 0xd6453d, 0, .14, 0, .48, 20).scale.set(1, 1, 1.7); cyl(boat, .34, .06, 0xb5783f, 0, .28, 0, .34, 20).scale.set(1, 1, 1.7);
+    box(boat, .7, .07, .2, D, 0, .34, -.25);
+    for (const x of [-.62, .62]) { box(boat, .5, .05, .07, D, x * .9, .32, .1); box(boat, .22, .03, .16, W, x * 1.35, .3, .1); }
+    boat.position.set(1.02, WATER - .02, -.55); add('rock', boat);
+    add('board', kid(0));
+    cyl(still, .07, .5, D, .48, .4, -.15); ball(still, .1, 0xf2d98d, .48, .68, -.15); // Poller
+  } else if (v === 2) { // Angelsteg
+    const angler = kid(2); angler.position.set(0, -.02, -.55); still.add(angler);
+    box(still, .34, .3, .3, 0xd9a441, -.34, .36, -.9); // Eimer
+    const rod = new THREE.Group(); rod.position.set(.12, .75, -.4);
+    box(rod, .05, .05, 1.5, D, 0, .28, .7).rotation.x = -.4; box(rod, .012, 1.35, .012, 0xffffff, 0, -.1, 1.38);
+    add('rod', rod);
+    const float = new THREE.Group(); ball(float, .1, 0xe0362c, 0, 0, 0); ball(float, .07, 0xffffff, 0, .09, 0); float.position.set(.12, WATER + .08, .98); add('float', float);
+    const catchFish = new THREE.Group(); ball(catchFish, .17, 0xff8c1a, 0, 0, 0).scale.set(.6, 1.6, 1); box(catchFish, .06, .14, .2, 0xffb347, 0, -.32, 0);
+    catchFish.position.set(.12, WATER, .98); catchFish.visible = false; add('catch', catchFish);
+  } else { // Schilf, Seerosen und Enten
+    for (let i = 0; i < 16; i++) { const x = -1.7 + (i * 7 % 16) * .22, z = -1.85 + (i % 3) * .18, h = .6 + (i % 4) * .18; cyl(still, .035, h, 0x4f8a2f, x, WATER + h / 2, z); if (i % 2) cyl(still, .09, .26, 0x7a4a22, x, WATER + h + .08, z); }
+    for (const [x, z] of [[1.2, .9], [-1.3, .4], [.9, -.6]]) { cyl(still, .33, .04, 0x3f9a46, x, WATER + .06, z, .33, 16); ball(still, .1, 0xf6a5c8, x + .08, WATER + .13, z); }
+    [[0xfdfdf8, .42], [0xffd93b, .3], [0xffd93b, .3]].forEach(([c, r], i) => {
+      const duck = new THREE.Group();
+      ball(duck, r, c, 0, r * .55, 0).scale.set(1, .75, 1.35); ball(duck, r * .55, c, 0, r * 1.35, r * .95);
+      box(duck, r * .35, r * .14, r * .45, 0xf08a1c, 0, r * 1.25, r * 1.55);
+      for (const x of [-r * .25, r * .25]) ball(duck, r * .09, 0x222222, x, r * 1.5, r * 1.4);
+      duck.position.y = WATER; add('paddle', duck, -i * .75);
+    });
+  }
+  bake(still);
+  return g;
+}
 const BUILD = {
+  dock: v => dock(v),
   balloon: v => { // auf der Wiese nur der Landeplatz; der Ballon selbst fliegt (siehe flyStep). Als Knopfbild: ganzer Ballon
     const g = new THREE.Group();
     if (v < 0) { const b = balloonModel(0); b.scale.setScalar(.55); g.add(b); }
@@ -543,7 +590,7 @@ const ROCKS = [
   [0x6f6a66, 0x8e8781, 0x55504d, 0xf4f8fb], // dunkler Fels mit Schnee
 ];
 const TREES = ['Ein Tannenbaum.', 'Ein Laubbaum.', 'Eine dunkle Tanne.', 'Ein Apfelbaum.', 'Ein Kirschbaum.', 'Ein Schokoladenbaum! Mmmh.', 'Eine Palme am Strand!'];
-const VARIANTS = { tree: 6, house: 3, station: 1, wagon: 3, animal: 10, person: 3, tunnel: 4, fence: 1, balloon: 3, farm: 3, field: 9 };
+const VARIANTS = { tree: 6, house: 3, station: 1, wagon: 3, animal: 10, dock: 4, person: 3, tunnel: 4, fence: 1, balloon: 3, farm: 3, field: 9 };
 const CROPS = ['Ein Kartoffelfeld.', 'Ein Maisfeld.', 'Ein Zwiebelfeld.', 'Ein Weizenfeld.', 'Karotten.', 'Kürbisse.', 'Sonnenblumen.', 'Erdbeeren.', 'Salat.'];
 let crop = 0; // zuletzt gewaehlte Sorte: beim Ziehen wird damit weitergemalt
 const hasFarm = () => [...things.values()].some(o => o.type === 'farm');
@@ -858,6 +905,11 @@ function facing(o) { // Richtung zum naechsten Gleis, sonst Sueden
   }
   return 2;
 }
+// Auf welcher Seite liegt das Ufer? Am liebsten ohne Gleis oder Strasse
+function landSide(x, y) {
+  const dry = [2, 0, 1, 3].filter(d => { const a = x + DIRS[d][0], b = y + DIRS[d][1]; return a >= 0 && b >= 0 && a < COLS && b < ROWS && !water.has(key(a, b)); });
+  return dry.find(d => { const k = key(x + DIRS[d][0], y + DIRS[d][1]); return !tracks.has(k) && !roads.has(k); }) ?? dry[0];
+}
 const turned = d => [Math.PI, Math.PI / 2, 0, -Math.PI / 2][d];
 function redraw(k) {
   linksDirty = true;
@@ -883,6 +935,7 @@ function redraw(k) {
     else m = BUILD[o.type](o.variant);
     m.position.set(wx(o.x), 0, wz(o.y));
     if (upright) m.rotation.y = Math.PI / 2;
+    if (o.type === 'dock') m.rotation.y = turned(opp(landSide(o.x, o.y) ?? 0)); // Ufer hinten, Wasser vorne
     if (['house', 'wagon', 'station', 'farm'].includes(o.type)) m.rotation.y = turned(facing(o));
     if (o.type === 'station') {
       // Bahnsteig dreht sich zum Gleis; drei Plaetze fuer wartende Figuren
@@ -1621,7 +1674,9 @@ function makeBoat(i) {
   return g;
 }
 const waterStep = (k, body) => DIRS.map(([dx, dy]) => { const [x, y] = k.split(',').map(Number); return key(x + dx, y + dy); }).filter(n => body.has(n));
+const duckPond = k => { const o = things.get(k); return o?.type === 'dock' && o.variant === 3; };
 function canSail(k, d) { // Feld k in Richtung d befahrbar?
+  if (duckPond(k)) return false; // Boote lassen die Enten in Ruhe
   const t = tracks.get(k);
   if (!t) return true;
   const [a, b] = [...t.links];
@@ -1641,7 +1696,7 @@ function boatMoves(k, body) { // Nachbarfelder, die das Boot von k aus anfahren 
 function boatPoint(k) { const [x, y] = k.split(',').map(Number); return { x: wx(x), z: wz(y) }; }
 let boatStamp = '';
 function sail(dt) {
-  const stamp = [...water].join(';') + '|' + [...water].map(k => [...(tracks.get(k)?.links || [])].join('')).join(',') + '|' + [...roads].sort().join(';');
+  const stamp = [...water].filter(duckPond).join(';') + '!' + [...water].join(';') + '|' + [...water].map(k => [...(tracks.get(k)?.links || [])].join('')).join(',') + '|' + [...roads].sort().join(';');
   if (stamp !== boatStamp) { // Wasser geaendert: je Gewaesser ein Boot (vorhandene bleiben)
     boatStamp = stamp;
     const old = boats.splice(0);
@@ -1692,7 +1747,7 @@ function splash(dt) {
     if (!water.size || (fishWait -= dt) > 0) return;
     // am liebsten dort, wo man gerade hinschaut; nicht durch eine Bruecke hindurch
     // auch Strassenbruecken und das Anschlussgleis zaehlen; und Abstand halten, sonst sieht es wie "hindurch" aus
-    const under = new Set([...tracks.keys(), ...roads, ...(feederRoute()?.cells.map(c => key(c.x, c.y)) || [])]);
+    const under = new Set([...tracks.keys(), ...roads, ...[...things].filter(([, o]) => o.type === 'dock').map(([n]) => n), ...(feederRoute()?.cells.map(c => key(c.x, c.y)) || [])]);
     const clear = k => { const [x, y] = k.split(',').map(Number); return !under.has(k) && DIRS.every(([dx, dy]) => !(water.has(key(x + dx, y + dy)) && under.has(key(x + dx, y + dy)))); };
     const spots = [...water].filter(clear).map(k => k.split(',').map(Number)).map(([x, y]) => ({ x: wx(x), z: wz(y) }));
     if (!spots.length) return;
@@ -1717,10 +1772,34 @@ function splash(dt) {
   if (fish.t > 1.4) { scene.remove(g, ring); fish = null; fishWait = 3 + Math.random() * 4; }
   else if (u >= 1) g.visible = false;
 }
+const mix = (a, b, u) => a + (b - a) * Math.min(1, Math.max(0, u));
+function shore(o, kind, phase) { // Bewegungen an den Stegen
+  if (kind === 'dive' || kind === 'splash') { // warten, Anlauf, Sprung mit Salto, platsch, wieder oben
+    const t = (joy + phase) % 6;
+    if (kind === 'splash') { o.visible = t > 3 && t < 4.1; o.scale.setScalar(1 + Math.max(0, t - 3) * 1.6); return; }
+    const u = (t - 2) / 1;
+    o.visible = t < 3 || t > 4.3;
+    if (t < 1.4) { o.position.set(.15, .23 + Math.abs(Math.sin(t * 7)) * .12, -1.2); o.rotation.x = 0; }
+    else if (t < 2) { o.position.set(.15, .23, mix(-1.2, -.4, (t - 1.4) / .6)); o.rotation.x = 0; }
+    else if (t < 3) { o.position.set(.15, mix(.23, WATER - .9, u * u) + Math.sin(Math.min(1, u) * Math.PI) * 1.3, mix(-.4, .65, u)); o.rotation.x = u * Math.PI * 2; }
+    else { o.position.set(.15, mix(-.6, .23, (t - 4.3) / .5), -1.2); o.rotation.x = 0; }
+  } else if (kind === 'board') { // zum Boot laufen, hineinhuepfen, schaukeln, wieder aussteigen
+    const t = (joy + phase) % 10, go = t < 5 ? t : 10 - t; // vor und zurueck
+    if (go < 2) { o.position.set(.1, .23, mix(-1.9, -.55, go / 2)); o.rotation.y = 0; }
+    else { const u = Math.min(1, (go - 2) / .8); o.position.set(mix(.1, 1.02, u), mix(.23, WATER, u) + Math.sin(u * Math.PI) * .7, -.55); o.rotation.y = u < 1 ? Math.PI / 2 : 0; }
+  } else if (kind === 'rock') { o.rotation.z = Math.sin(joy * 2) * .06; }
+  else if (kind === 'rod' || kind === 'float' || kind === 'catch') { // alle paar Sekunden beisst einer
+    const t = (joy + phase) % 8, bite = t > 6;
+    if (kind === 'rod') o.rotation.x = bite ? -.45 * Math.sin((t - 6) / 2 * Math.PI) : Math.sin(joy * 1.3) * .02;
+    else if (kind === 'float') { o.visible = !bite; o.position.y = WATER + .08 + Math.sin(joy * 3) * .04 - (t > 5.4 ? Math.abs(Math.sin(joy * 14)) * .12 : 0); }
+    else { o.visible = bite; o.position.y = WATER + Math.sin((t - 6) / 2 * Math.PI) * 1.5; o.rotation.z = Math.sin(joy * 18) * .5; }
+  } else if (kind === 'paddle') { const a = joy * .45 + phase; o.position.set(Math.cos(a) * .9, WATER + Math.sin(joy * 3 + phase * 5) * .02, Math.sin(a) * .75); o.rotation.y = -a; }
+}
 function playtime() { // am Bauwagen ist immer etwas los
   objMap.forEach(g => g.userData.model?.userData.scene?.forEach(({ o, kind, phase, y }) => {
     const t = joy + phase;
-    if (kind === 'flame') { o.scale.y = 1.6 + Math.sin(t * 11) * .45; o.position.y = y + Math.sin(t * 7) * .05; }
+    if (['dive', 'splash', 'board', 'rock', 'rod', 'float', 'catch', 'paddle'].includes(kind)) shore(o, kind, phase);
+    else if (kind === 'flame') { o.scale.y = 1.6 + Math.sin(t * 11) * .45; o.position.y = y + Math.sin(t * 7) * .05; }
     else if (kind === 'ball') { const u = Math.sin(joy * 2); o.position.x = u * .85; o.position.y = y + (1 - u * u) * 1.1; }
     else if (kind === 'jump') o.position.y = Math.max(0, Math.sin(joy * 4 + phase)) * .25;
     else if (kind === 'stir') { o.rotation.z = Math.sin(t * 5) * .12; o.position.y = Math.abs(Math.sin(t * 2.5)) * .05; }
@@ -2182,6 +2261,7 @@ const TOOLS = [
   ['fence', '<svg viewBox="0 0 64 64" fill="#a9713d"><path d="M9 14l5-7 5 7v43H9zM27 14l5-7 5 7v43H27zM45 14l5-7 5 7v43H45z"/><path d="M4 23h56v7H4zM4 41h56v7H4z"/></svg>', 'Der Zaun. Male ihn rund um die Tiere, dann laufen sie darin herum.'],
   ['balloon', '🎈', 'Der Heißluftballon. Stell ihn auf die Wiese. Beim Fahren fliegt er herum und besucht den Zug.'],
   ['water', '🌊', 'Der Fluss. Male Wasser. Ein Gleis über dem Wasser wird eine Brücke. Tippst du die Brücke mit dem Gleis an, sieht sie anders aus.'],
+  ['dock', '🎣', 'Stege am Fluss. Tippe auf das Wasser am Ufer.'],
   ['road', '🚗', 'Die Straße. Male eine Straße auf die Wiese. Dann fahren Autos darauf. Quer über ein gerades Gleis gibt es eine Schranke.'],
   ['erase', '🧽', 'Der Schwamm. Tippe auf etwas, dann ist es weg.'], ['go', '▶️', ''],
 ];
@@ -2205,6 +2285,7 @@ const SORTS = {
   tree: TREES, animal: ['Eine Kuh.', 'Ein Schaf.', 'Ein Schwein.', 'Ein Tyrannosaurus Rex!', 'Ein Langhals. Der frisst nur Pflanzen.', 'Eine Katze.', 'Ein Hund.', 'Ein Pferd.', 'Ein Huhn.', 'Ein Hase.'], person: ['Ein Kind in Rot.', 'Ein Kind in Blau.', 'Ein Kind in Grün.'],
   wagon: ['Der Bauwagen. Spiel eins.', 'Der Bauwagen. Spiel zwei.', 'Der Bauwagen. Spiel drei.'],
   tunnel: ['Grauer Stein.', 'Sandstein.', 'Roter Fels.', 'Ein Berg mit Schnee.'],
+  dock: ['Der Sprungsteg. Platsch!', 'Der Bootssteg. Einsteigen!', 'Der Angelsteg. Beißt schon einer?', 'Enten im Schilf. Quak quak!'],
   farm: ['Die Scheune.', 'Das Bauernhaus.', 'Der Stall.'], field: CROPS,
   balloon: ['Der erste Ballon.', 'Der zweite Ballon.', 'Der dritte Ballon.'],
 };
@@ -2450,7 +2531,7 @@ function thumb(world) { // kleines Bild der Bahn, damit man sie ohne Lesen wiede
       x.beginPath(); x.moveTo(mid(cx), midY(cy)); x.lineTo(mid(cx) + DIRS[d][0] * u / 2, midY(cy) + DIRS[d][1] * u / 2); x.stroke();
     }
   }
-  const icons = { balloon: '🎈', tree: '🌲', house: '🏡', station: '🚉', wagon: '🛖', animal: '🐮', person: '🧒', tunnel: '🚇', farm: '🚜', field: '🌽' };
+  const icons = { dock: '🎣', balloon: '🎈', tree: '🌲', house: '🏡', station: '🚉', wagon: '🛖', animal: '🐮', person: '🧒', tunnel: '🚇', farm: '🚜', field: '🌽' };
   x.font = '16px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#000';
   for (const o of world.things) {
     const px = mid(o.x), py = midY(o.y);
@@ -3252,6 +3333,16 @@ function apply(c, dragging) {
     if (dragging) return;
     o.people = (o.people || 0) % 3 + 1; waitingAt.delete(k); redraw(k); sfx.pop();
     say(['Ein Fahrgast wartet', 'Zwei Fahrgäste warten', 'Drei Fahrgäste warten'][o.people - 1] + ' am Bahnhof.');
+  }
+  else if (tool === 'dock') { // gehoert aufs Wasser am Ufer; ein Tipp aufs Ufer daneben zaehlt auch
+    if (dragging) return;
+    const fits = (x, y) => { const n = key(x, y); return water.has(n) && !tracks.has(n) && !roads.has(n) && !things.has(n) && landSide(x, y) !== undefined; };
+    let at = o?.type === 'dock' || fits(c.x, c.y) ? c : null;
+    if (!at && !water.has(k)) { const d = [0, 1, 2, 3].find(d => fits(c.x + DIRS[d][0], c.y + DIRS[d][1])); if (d !== undefined) at = { x: c.x + DIRS[d][0], y: c.y + DIRS[d][1] }; }
+    if (!at) { nope(c); say('Der Steg braucht Wasser am Ufer. Male zuerst einen Fluss.'); return; }
+    const here = key(at.x, at.y), old = things.get(here), want = picked.dock;
+    const variant = want !== undefined && want !== old?.variant ? want : old ? (old.variant + 1) % VARIANTS.dock : [...things.values()].filter(q => q.type === 'dock').length % VARIANTS.dock;
+    put(at.x, at.y, 'dock', variant); redraw(here); sfx.pop(); bounce.set(here, 0); say(SORTS.dock[variant]);
   }
   else if (tool === 'fence') {
     if (!o && !t && !water.has(k) && !roads.has(k)) { put(c.x, c.y, 'fence'); redrawAround(c.x, c.y); sfx.pop(); }
