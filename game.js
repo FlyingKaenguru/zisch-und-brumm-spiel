@@ -68,6 +68,7 @@ const sfx = {
   moo: () => tone(160, .8, 'sawtooth', .12, 0, 110),
   maeh: () => [0, .09, .18, .27, .36].forEach(d => tone(420, .08, 'sawtooth', .08, d)),
   grunz: () => { tone(210, .14, 'sawtooth', .13, 0, 120); tone(230, .2, 'sawtooth', .13, .2, 110); },
+  crash: () => { tone(120, .5, 'square', .2, 0, 40); tone(90, .7, 'sawtooth', .18, .05, 30); [0, .08, .17].forEach(d => tone(300 + Math.random() * 300, .09, 'square', .08, d, 90)); },
   miau: () => { tone(520, .2, 'triangle', .16, 0, 880); tone(880, .45, 'triangle', .14, .18, 420); },
   wuff: () => [0, .22].forEach(d => tone(330, .13, 'square', .09, d, 170)),
   wieher: () => [900, 1000, 860, 760, 640, 520].forEach((f, i) => tone(f, .12, 'sawtooth', .08, i * .09, f * .85)),
@@ -839,7 +840,7 @@ function trackMesh(t) {
     g.scale.set(.6, 1, .6);
     for (const x of [-1.8, 1.8]) box(g, .35, .7, 1.7, 0xe8443a, x, .45, 0);
   }
-  if (l.length === 1 && feederAt?.k !== key(t.x, t.y)) { // Prellbock
+  if (l.length === 1 && feederAt?.k !== key(t.x, t.y) && egg?.k !== key(t.x, t.y)) { // Prellbock
     const d = DIRS[l[0]], b = box(g, d[0] ? .35 : 1.7, .7, d[0] ? 1.7 : .35, 0xe8443a, -d[0] * .25, .45, -d[1] * .25);
     b.position.y += lift(seg, 1); stud(g, b.position.x, .8 + lift(seg, 1), b.position.z, 0xe8443a);
   }
@@ -1280,6 +1281,7 @@ function longest() {
   return best;
 }
 function placeTrain() {
+  endEgg();
   const part = longest(), start = part.find(t => !t.sw && t.cross === undefined) || part[0];
   train.visible = !!start; path = [];
   if (!start) return false;
@@ -1310,29 +1312,112 @@ function sample(d) {
 function poseCars() {
   cars.forEach((c, i) => {
     const d = s - i * GAP;
-    c.visible = d >= -.2;
+    c.visible = d >= -.2 || egg?.end === 'back';
     const p = sample(d);
+    if (egg) { // im Bauernhof geht es ueber das Gleisende hinaus geradeaus weiter
+      const over = egg.end === 'front' ? d - total() : -d;
+      if (over > 0) { p.x += DIRS[egg.d][0] * over; p.z += DIRS[egg.d][1] * over; }
+    }
     c.position.set(p.x, p.y, p.z); c.rotation.order = 'YXZ'; c.rotation.set(p.pitch, p.ang, 0);
   });
 }
+/* Osterei: Abstellgleis (hinter einer Weiche) mit Prellbock, direkt dahinter ein Bauernhof.
+   Der Zug kracht hinein, Huehner und Chicken Nuggets fliegen raus, er setzt zurueck. Der Hof bleibt ganz. */
+let egg = null, debris = [], eggs = 0, eggView = null; // eggView: die Kamera schaut kurz auf den Hof
+const EGG_DEPTH = 2.9;
+function farmAtEnd(end) {
+  const seg = end === 'front' ? path[path.length - 1] : path[0], k = key(seg.x, seg.y), t = tracks.get(k);
+  if (!t || t.sw || t.cross !== undefined || t.links.size !== 1) return null;
+  const back = [...t.links][0], d = opp(back), farm = key(t.x + DIRS[d][0], t.y + DIRS[d][1]);
+  if (stubEnd(t, back) || things.get(farm)?.type !== 'farm') return null; // stubEnd: kein Weichen-Abzweig
+  return { end, k, d, farm };
+}
+function crash(end) {
+  const found = farmAtEnd(end);
+  if (!found) return false;
+  egg = { ...found, base: s, x: 0, phase: 'in', t: 0 };
+  redraw(egg.k); // der Prellbock ist kurz weg
+  const [fx, fz] = found.farm.split(',').map(Number);
+  eggView = { x: wx(fx), z: wz(fz), d: DIRS[found.d], t: 6.5 };
+  sfx.horn();
+  return true;
+}
+function burst() {
+  const [fx, fy] = egg.farm.split(',').map(Number), rnd = (a, b) => a + Math.random() * (b - a);
+  const add = (mesh, chicken) => {
+    const a = Math.random() * Math.PI * 2, v = rnd(2, 6);
+    mesh.position.set(wx(fx), rnd(1.6, 2.6), wz(fy)); scene.add(mesh);
+    debris.push({ mesh, chicken, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: rnd(7, 12), spin: rnd(-7, 7), life: rnd(5, 6.5) });
+  };
+  for (let i = 0; i < 9; i++) add(BUILD.animal(8), true);
+  for (let i = 0; i < 24; i++) {
+    const g = new THREE.Group(), c = i % 3 ? 0xd9932f : 0xc47a1e;
+    ball(g, .28, c, 0, 0, 0).scale.set(1.35, .7, 1); ball(g, .17, c, .22, .03, .12).scale.set(1, .8, 1); ball(g, .08, 0xf0bc55, -.1, .17, -.05);
+    add(g, false);
+  }
+  bounce.set(egg.farm, 0);
+  eggs++;
+  sfx.crash(); [.15, .7, 1.3].forEach(t => later(t, sfx.gack)); later(.9, sfx.yay);
+  say('Rumms! Hühner und Chicken Nuggets!');
+}
+function debrisStep(dt) {
+  debris = debris.filter(q => {
+    const m = q.mesh, floor = q.chicken ? 0 : .2;
+    q.life -= dt; q.vy -= 14 * dt;
+    m.position.x += q.vx * dt; m.position.y += q.vy * dt; m.position.z += q.vz * dt;
+    if (m.position.y <= floor) { // gelandet: Huehner hopsen weiter, Nuggets bleiben liegen
+      m.position.y = floor; q.vy = q.chicken && q.life > 1.5 ? 2 + Math.random() * 2 : 0; q.vx *= .8; q.vz *= .8; q.spin = 0;
+      if (q.chicken) m.rotation.set(0, Math.atan2(-q.vz, q.vx), 0);
+    } else if (q.spin) { m.rotation.z += q.spin * dt; m.rotation.x += q.spin * .6 * dt; }
+    if (q.life < .5) m.scale.setScalar(Math.max(.01, q.life * 2));
+    if (q.life > 0) return true;
+    scene.remove(m); drop(m); return false;
+  });
+}
+function eggStep(dt) {
+  const sign = egg.end === 'front' ? 1 : -1;
+  if (egg.phase === 'in') {
+    egg.x = Math.min(EGG_DEPTH, egg.x + Math.max(speed, 5) * dt);
+    if (egg.x === EGG_DEPTH) { egg.phase = 'stay'; egg.t = 2.2; burst(); }
+  } else if (egg.phase === 'stay') {
+    if ((egg.t -= dt) <= 0) egg.phase = 'out';
+  } else egg.x = Math.max(0, egg.x - 3 * dt);
+  s = egg.base + sign * egg.x;
+  poseCars();
+  if (egg.phase === 'out' && egg.x === 0) { dir = -sign; closeEgg(); }
+}
+function closeEgg() { // Prellbock wieder hinstellen
+  if (!egg) return;
+  const { k, base } = egg;
+  s = base; egg = null; redraw(k);
+}
+function endEgg() {
+  closeEgg(); eggView = null;
+  for (const q of debris) { scene.remove(q.mesh); drop(q.mesh); }
+  debris = [];
+}
 function step(dt) {
   walkStep(dt);
+  debrisStep(dt);
+  if (eggView && (eggView.t -= dt) <= 0) eggView = null;
   if (shunt) return shuntStep(dt);
   if (!running || !path.length) return;
+  if (egg) return eggStep(dt);
   if (pause > 0) { pause -= dt; return; }
   const v = speed * dt;
   if (dir > 0) {
     s += v;
-    while (s > total()) if (!extendFront()) { s = total(); dir = -1; sfx.horn(); break; }
+    while (s > total()) if (!extendFront()) { s = total(); if (!crash('front')) { dir = -1; sfx.horn(); } break; }
     while (path.length > 1 && s - tailLen() - path[0].len > CELL) s -= path.shift().len;
   } else {
     s -= v;
     let tail = Math.min(tailLen(), total() / 2);
-    while (s - tail < 0) if (!extendBack()) { s = tail; dir = 1; sfx.horn(); break; }
+    while (s - tail < 0) if (!extendBack()) { s = tail; if (!crash('back')) { dir = 1; sfx.horn(); } break; }
     let t = total();
     while (path.length > 1 && t - path[path.length - 1].len > s + CELL) t -= path.pop().len;
   }
   poseCars();
+  if (egg) return;
   chuffT -= dt; if (chuffT <= 0) { if (zug.loco === 'dampf') { sfx.chuff(); puff(); } chuffT = 1.6 / speed; }
   arrive();
 }
@@ -1785,11 +1870,15 @@ function updateCamera(dt) {
       want.lerpVectors(cabPos, want, m); wantLook.lerpVectors(cabLook, wantLook, m);
     }
   }
+  if (eggView && mode === 'drive') { // von der Seite auf Gleisende und Hof
+    const { x, z, d: [dx, dz] } = eggView, side = dx > 0 ? 1 : dx < 0 ? -1 : dz > 0 ? -1 : 1, far = innerHeight > innerWidth ? 1.45 : 1;
+    want.set(x - dx * 3 - dz * side * 15 * far, 12 * far, z - dz * 3 + dx * side * 15 * far); wantLook.set(x - dx * 2, 1, z - dz * 2);
+  }
   sun.position.set(wantLook.x + 20, 40, wantLook.z + 15); sun.target.position.set(wantLook.x, 0, wantLook.z);
-  const fov = mode === 'drive' && camMode === 0 ? 65 - 20 * peekMix : 45;
+  const fov = mode === 'drive' && camMode === 0 && !eggView ? 65 - 20 * peekMix : 45;
   if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
-  cars[0].userData.cab.visible = !(mode === 'drive' && camMode === 0) || peekMix > .3;
-  const a = snapCam || (mode === 'drive' && camMode === 0) ? 1 : 1 - Math.exp(-dt * 4);
+  cars[0].userData.cab.visible = !(mode === 'drive' && camMode === 0) || peekMix > .3 || !!eggView;
+  const a = snapCam || (mode === 'drive' && camMode === 0 && !eggView) ? 1 : 1 - Math.exp(-dt * 4);
   snapCam = false;
   camera.position.lerp(want, a); look.lerp(wantLook, a);
   camera.lookAt(look);
@@ -2189,6 +2278,7 @@ function drawMine() { // eigene Bahnen: Bild der zuletzt gespeicherten mit Stern
     Object.assign(document.createElement('span'), { textContent: '⭐' }));
 }
 function showStart() {
+  endEgg();
   drawMine();
   openViews(false);
   mode = 'start'; running = false; $('start').classList.remove('hidden');
@@ -2228,6 +2318,7 @@ function setPan(x, z) {
   pan.set(THREE.MathUtils.clamp(x, -(COLS / 2 - 3.5) * CELL, (COLS / 2 - 3.5) * CELL), 0, THREE.MathUtils.clamp(z, -(ROWS / 2 - 3) * CELL, TZ + 2));
 }
 function startBuild() {
+  endEgg();
   const all = [...tracks.values(), ...things.values(), ...[...water, ...roads].map(k => { const [x, y] = k.split(',').map(Number); return { x, y }; })], mid = k => (Math.min(...all.map(o => o[k])) + Math.max(...all.map(o => o[k]))) / 2;
   if (mode !== 'build' && all.length) setPan(wx(mid('x')), wz(mid('y'))); // die gebaute Bahn in die Mitte
   if (mode !== 'build') undos = []; // zurueck geht nur, was in dieser Bauzeit passiert ist
@@ -2727,8 +2818,25 @@ function stillFits(goal) {
     return !roads.has(k) || (c.in === opp(c.out) && !water.has(k) && underRoad(k, c.out) && !(i && roads.has(key(laid.cells[i - 1].x, laid.cells[i - 1].y))));
   });
 }
+// Das Abstellgleis vor einem Bauernhof (Osterei) bleibt frei: dort dockt das Anschlussgleis nicht an
+function eggSpurs() {
+  const spur = new Set();
+  for (const t of tracks.values()) {
+    if (t.sw || t.cross !== undefined || t.links.size !== 1) continue;
+    const back = [...t.links][0], d = opp(back);
+    if (things.get(key(t.x + DIRS[d][0], t.y + DIRS[d][1]))?.type !== 'farm' || stubEnd(t, back)) continue;
+    let c = t, i = d;
+    for (let n = 0; c && !c.sw && n < 300; n++) {
+      spur.add(key(c.x, c.y));
+      const o = c.cross !== undefined ? opp(i) : [...c.links].find(x => x !== i);
+      if (o === undefined) break;
+      i = opp(o); c = nb(c, o);
+    }
+  }
+  return spur;
+}
 function feederRoute() {
-  const goal = longest();
+  const spur = eggSpurs(), goal = longest().filter(t => !spur.has(key(t.x, t.y)));
   if (stillFits(goal)) return { cells: laid.cells, join: tracks.get(laid.join), from: laid.from };
   const route = findRoute(goal);
   if (route) laid = { cells: route.cells, join: key(route.join.x, route.join.y), from: route.from };
@@ -3332,6 +3440,7 @@ const api = window.__bahn = {
   boats: () => boats.map(b => [+b.x?.toFixed(1), +b.z?.toFixed(1), b.body.size]),
   fish: () => fish && [+fish.g.position.x.toFixed(1), +fish.g.position.y.toFixed(1), +fish.g.position.z.toFixed(1)],
   depot: () => depotT && [depotT.x, depotT.y, depotT.depot, [...depotT.links].join(), depotT.sw.to],
+  egg: () => ({ phase: egg?.phase, x: egg?.x, n: eggs, debris: debris.length }),
   cam: () => [camera.position.x, camera.position.y, camera.position.z],
   state: () => ({ mode, tool, camMode, running, speed, riders, s, dir, pathLen: total(), tracks: tracks.size, things: things.size,
     loco: train.visible ? [+cars[0].position.x.toFixed(2), +cars[0].position.z.toFixed(2)] : null }),
