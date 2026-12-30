@@ -1374,7 +1374,7 @@ function poseCars() {
     c.position.set(p.x, p.y, p.z); c.rotation.order = 'YXZ'; c.rotation.set(p.pitch, p.ang, 0);
   });
 }
-/* Osterei: Abstellgleis (hinter einer Weiche) mit Prellbock, direkt dahinter ein Bauernhof.
+/* Osterei: ein Prellbock, direkt dahinter ein Bauernhof.
    Der Zug kracht hinein, Huehner und Chicken Nuggets fliegen raus, er setzt zurueck. Der Hof bleibt ganz. */
 let egg = null, debris = [], eggs = 0, eggView = null; // eggView: die Kamera schaut kurz auf den Hof
 const EGG_DEPTH = 2.9;
@@ -1382,7 +1382,7 @@ function farmAtEnd(end) {
   const seg = end === 'front' ? path[path.length - 1] : path[0], k = key(seg.x, seg.y), t = tracks.get(k);
   if (!t || t.sw || t.cross !== undefined || t.links.size !== 1) return null;
   const back = [...t.links][0], d = opp(back), farm = key(t.x + DIRS[d][0], t.y + DIRS[d][1]);
-  if (stubEnd(t, back) || things.get(farm)?.type !== 'farm') return null; // stubEnd: kein Weichen-Abzweig
+  if (things.get(farm)?.type !== 'farm') return null; // jeder Prellbock mit Hof dahinter, mit oder ohne Weiche
   return { end, k, d, farm };
 }
 function crash(end) {
@@ -2905,7 +2905,8 @@ function eggSpurs() {
   for (const t of tracks.values()) {
     if (t.sw || t.cross !== undefined || t.links.size !== 1) continue;
     const back = [...t.links][0], d = opp(back);
-    if (things.get(key(t.x + DIRS[d][0], t.y + DIRS[d][1]))?.type !== 'farm' || stubEnd(t, back)) continue;
+    if (things.get(key(t.x + DIRS[d][0], t.y + DIRS[d][1]))?.type !== 'farm') continue;
+    if (stubEnd(t, back)) { spur.add(key(t.x, t.y)); continue; } // Strecke ohne Weiche: nur das Ende selbst bleibt frei
     let c = t, i = d;
     for (let n = 0; c && !c.sw && n < 300; n++) {
       spur.add(key(c.x, c.y));
