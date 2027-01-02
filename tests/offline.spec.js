@@ -5,7 +5,7 @@ const path = require('path');
 
 const WURZEL = path.join(__dirname, '..');
 const UNTERPFAD = '/zisch-und-brumm-spiel/';
-const TYPEN = { html: 'text/html', js: 'text/javascript', png: 'image/png', webmanifest: 'application/manifest+json', txt: 'text/plain' };
+const TYPEN = { html: 'text/html', js: 'text/javascript', png: 'image/png', webmanifest: 'application/manifest+json', txt: 'text/plain', mp3: 'audio/mpeg' };
 
 // Kleiner Server, der sich wie GitHub Pages verhaelt: Unterpfad, ETag, 10 Minuten Zwischenspeichern
 const serverTest = test.extend({
@@ -47,6 +47,7 @@ serverTest('Offline: startet ohne Netz, auch nach „Alles löschen“', async (
   await page.reload();
   await bereit(page);
   await expect(page.locator('#cards button').first()).toBeVisible();
+  expect(await page.evaluate(() => Promise.all(['pfeife.mp3', 'tschuff.mp3'].map(f => fetch(f).then(r => r.ok))))).toEqual([true, true]);
 
   await page.evaluate(() => { document.getElementById('parents').classList.remove('hidden'); window.alt = true; });
   await page.locator('#pClear').hover();
