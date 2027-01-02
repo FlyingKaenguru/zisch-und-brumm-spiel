@@ -7,3 +7,8 @@ Fremdkomponenten: three.js (LIZENZ-three.txt), Schrift Fredoka (LIZENZ-fredoka.t
 
 Offline: `sw.js` speichert das Spiel auf dem Geraet und holt neue Staende von selbst, ohne Versionsnummer.
 Neue Dateien, die das Spiel ohne Netz braucht, in `sw.js` unter `FILES` eintragen.
+
+## Tests
+
+Einmalig `npm install` und `npx playwright install chromium`, danach `npm test`.
+Die Tests laufen auch bei jedem Push ueber GitHub Actions. Das Spiel selbst braucht weder npm noch einen Build.
