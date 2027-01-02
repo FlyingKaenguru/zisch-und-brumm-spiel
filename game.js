@@ -397,7 +397,7 @@ const GOODS = {
   kiste: { wagon: 'container', slots: [[0, 1.4, 0]], load: 'Der Kran stellt einen Container auf den Wagen.', drop: 'Der Container wird abgeladen.', need: 'Hier gibt es Container. Dafür brauchst du einen Containerwagen.' },
 };
 const goodOf = wagon => Object.keys(GOODS).find(w => GOODS[w].wagon === wagon); // undefined: Personenwagen
-const SOURCES = ['stein', 'holz', 'oel', 'kiste']; // Sorten der Ladestation; danach kommt die Lagerhalle
+const SOURCES = ['stein', 'holz', 'oel', 'kiste']; // Sorten der Ladestation; danach kommt das Lagerhaus
 const HALL = SOURCES.length;
 const givesAt = o => o?.type === 'farm' ? 'ernte' : o?.type === 'cargo' ? SOURCES[o.variant] : undefined; // welche Ware gibt es hier?
 const takesAt = (o, good) => o?.type === 'cargo' && o.variant === HALL && !!good; // welche Ware wird hier gebraucht?
@@ -414,7 +414,7 @@ function goodPiece(good, i = 0) { // ein Stueck Ware, Mitte im Ursprung
   else { box(g, 1.25, .95, 1.7, 0xf08a24, 0, 0, 0); for (const z of [-.6, -.3, 0, .3, .6]) box(g, 1.29, .85, .06, 0xffe0b8, 0, 0, z); }
   return g;
 }
-function stockPiece(good) { // so liegt die Ware an der Lagerhalle
+function stockPiece(good) { // so liegt die Ware am Lagerhaus
   const g = new THREE.Group(), add = (x, y, z, i, k) => { const p = goodPiece(good, i); p.position.set(x, y, z); p.scale.setScalar(k); g.add(p); };
   if (good === 'stein') [[-.2, .2, 0], [.22, .2, .1], [0, .2, -.25], [0, .52, 0]].forEach(([x, y, z], i) => add(x, y, z, i, .8));
   else if (good === 'holz') [[-.17, .17], [.17, .17], [0, .45]].forEach(([x, y], i) => add(x, y, 0, i, .55));
@@ -423,7 +423,7 @@ function stockPiece(good) { // so liegt die Ware an der Lagerhalle
   else add(0, .22, 0, 0, .45);
   return g;
 }
-const STOCK = [[-1.25, .15], [-.42, .15], [.42, .15], [1.25, .15], [-1.25, 1.05], [-.42, 1.05], [.42, 1.05], [1.25, 1.05]]; // Stellplaetze vor der Halle
+const STOCK = [[-1.4, .3], [-.6, .3], [.2, .3], [-1.4, 1.15], [-.6, 1.15], [.2, 1.15]]; // Stellplaetze vor dem Lagerhaus
 function cargoPlace(v) { // vorne (+z) ist die Seite zum Gleis
   const g = new THREE.Group(), still = new THREE.Group(), moving = []; g.add(still);
   g.userData.scene = moving; g.userData.from = [0, 1, .9];
@@ -462,12 +462,21 @@ function cargoPlace(v) { // vorne (+z) ist die Seite zum Gleis
     [[-.75, .6, -.95, 0x2f7fe0], [.75, .6, -.95, 0x35a852], [-.75, 1.5, -.95, 0xe8443a], [-.3, .6, .75, 0xf08a24]].forEach(([x, y, z, c]) => { box(still, 1.35, .85, .95, c, x, y, z); for (const d of [-.5, -.25, 0, .25, .5]) box(still, .06, .75, .99, 0xffffff, x + d, y, z); });
     const cat = new THREE.Group(); box(cat, .6, .26, .8, 0x3d4550, 0, 3.55, 0); for (const z of [-.2, .2]) box(cat, .04, 1, .04, 0x222222, 0, 2.95, z); box(cat, 1, .1, .7, 0x555f6b, 0, 2.45, 0); bake(cat); move(cat, 'trolley');
     g.userData.from = [0, 2.2, .3];
-  } else { // Lagerhalle mit Rampe: hier wird alles abgeladen
-    box(still, 3.7, .3, 3.6, 0xbfc5cc, 0, .15, 0); box(still, 3.7, .04, .16, 0xffd93b, 0, .32, 1.7);
-    box(still, 3.4, 1.7, 1.1, 0xf0e2c0, 0, 1.15, -1.15);
-    const roof = cyl(still, .78, 3.7, 0x2f7fe0, 0, 2, -1.15, .78, 20); roof.rotation.z = Math.PI / 2; roof.scale.x = .75;
-    for (const x of [-.85, .85]) { box(still, 1.2, 1.35, .06, 0x4a3628, x, .98, -.59); box(still, 1.3, .14, .1, 0x2f7fe0, x, 1.72, -.57); }
-    g.userData.stock = new THREE.Group(); g.add(g.userData.stock); g.userData.from = [0, .9, .8];
+  } else { // Lagerhaus: offene Front, volle Kistenregale, grosse Kiste auf dem Dach, Gabelstapler
+    box(still, 3.8, .3, 3.7, 0xbfc5cc, 0, .15, 0); for (let i = 0; i < 8; i++) box(still, .3, .04, .18, i % 2 ? 0x333a44 : 0xffd029, -1.58 + i * .45, .31, 1.72);
+    box(still, 3.6, 2, .12, 0xb9763a, 0, 1.3, -1.75); for (const x of [-1.75, 1.75]) box(still, .12, 2, 1.5, 0xb9763a, x, 1.3, -1.05);
+    for (const x of [-1.75, 0, 1.75]) box(still, .18, 2, .18, 0xf4ead6, x, 1.3, -.3);
+    for (const side of [-1, 1]) box(still, 3.9, .16, 1.05, 0x2f6fb8, 0, 2.5, -1.03 + side * .44).rotation.x = side * .42;
+    const crate = (x, y, z, k, c) => { box(still, k, k, k, c, x, y, z); for (const d of [-1, 1]) { box(still, k * 1.04, k * .16, k * 1.04, 0x8a5a2b, x, y + d * k * .44, z); box(still, k * .16, k * .9, k * 1.05, 0x8a5a2b, x + d * k * .44, y, z); } };
+    for (const y of [.98, 1.62]) box(still, 3.4, .08, .8, 0x555f6b, 0, y, -1.2);
+    [.58, 1.27, 1.9].forEach((y, row) => [-1.35, -.8, -.27, .27, .8, 1.35].forEach((x, i) => { if ((i + row) % 5 !== 4) crate(x, y, -1.15, .46, [0xe2ab62, 0xe8443a, 0xffc928, 0x35a852, 0x2f7fe0][(i * 2 + row) % 5]); }));
+    crate(0, 3.1, -1, .85, 0xe2ab62); // Wahrzeichen, auch von oben zu sehen
+    const lift = new THREE.Group(); lift.position.set(1.2, .3, .55); // Gabelstapler mit Kiste
+    box(lift, .6, .36, .8, 0xff8c1a, 0, .34, -.1); box(lift, .5, .1, .5, 0x333a44, 0, 1.12, -.15); for (const x of [-.22, .22]) for (const z of [-.36, .06]) box(lift, .05, .6, .05, 0x333a44, x, .82, z);
+    for (const x of [-.2, .2]) { box(lift, .06, 1.1, .06, 0x555f6b, x, .6, .36); box(lift, .1, .05, .5, 0x555f6b, x, .2, .6); } box(lift, .42, .36, .42, 0xe2ab62, 0, .41, .62); box(lift, .44, .07, .44, 0x8a5a2b, 0, .41, .62);
+    for (const x of [-.3, .3]) for (const z of [-.35, .2]) cyl(lift, .15, .1, 0x222222, x, .15, z).rotation.z = Math.PI / 2;
+    bake(lift); move(lift, 'fork');
+    g.userData.stock = new THREE.Group(); g.add(g.userData.stock); g.userData.from = [-.4, .9, .8];
   }
   bake(still);
   return g;
@@ -1269,6 +1278,22 @@ const PRESETS = {
   empty: { say: 'Jetzt baust du selbst! Such dir unten ein Gleis aus.', make() {} },
 };
 
+/* ---------- Kampagne: fertige Karten, auf denen nur die Schienen fehlen ---------- */
+const thing = (x, y, type, variant = 0) => ({ x, y, type, variant });
+// goal: so viele Wagenladungen muessen ins Lagerhaus; train: der Zug dieses Levels
+const LEVELS = [
+  { say: 'Bring die Steine zum Lagerhaus! Bau Schienen vom Steinbruch bis dorthin.', goal: { stein: 1 }, train: { loco: 'dampf', color: 0, wagons: ['lore'] },
+    world: { w: COLS, tracks: [], things: [thing(5, 5, 'cargo', 0), thing(11, 5, 'cargo', HALL), thing(8, 4, 'house', 0), thing(7, 8, 'tree'), thing(9, 8, 'tree', 1), thing(5, 8, 'animal', 0), thing(11, 8, 'tree', 3)] } },
+  { say: 'Bring zwei Wagen Holz zum Lagerhaus! Bau eine Brücke über den Fluss.', goal: { holz: 2 }, train: { loco: 'diesel', color: 2, wagons: ['holz', 'holz'] },
+    world: { w: COLS, tracks: [], things: [thing(5, 4, 'cargo', 1), thing(11, 8, 'cargo', HALL), thing(4, 6, 'tree'), thing(6, 3, 'tree', 1), thing(5, 8, 'animal', 1), thing(11, 4, 'house', 1), thing(12, 6, 'tree', 4)],
+      water: Array.from({ length: ROWS }, (_, y) => [8, y]) } },
+  { say: 'Bring Steine und Öl zum Lagerhaus! Verbinde alle drei Orte.', goal: { stein: 1, oel: 1 }, train: { loco: 'elok', color: 3, wagons: ['lore', 'tank'] },
+    world: { w: COLS, tracks: [], things: [thing(5, 4, 'cargo', 0), thing(11, 4, 'cargo', 2), thing(8, 9, 'cargo', HALL), thing(8, 5, 'house', 2), thing(8, 6, 'house', 0), thing(7, 6, 'tree'), thing(5, 7, 'farm', 1), thing(11, 8, 'animal', 7), thing(9, 3, 'tree', 1)] } },
+];
+let level = null; // { n, got: { Ware: Ladungen }, won } oder null im freien Spiel
+function campaign() { try { const c = JSON.parse(localStorage.getItem('bahn-kampagne')); if (Array.isArray(c?.done) && c.worlds) return c; } catch {} return { done: [], worlds: {} }; }
+function saveCampaign(c) { try { localStorage.setItem('bahn-kampagne', JSON.stringify(c)); } catch {} }
+
 /* ---------- Zug ---------- */
 const COLORS = [0xe8443a, 0x2f7fe0, 0x35a852, 0xffc928, 0x9b59d0];
 const COLOR_NAMES = ['Rot', 'Blau', 'Grün', 'Gelb', 'Lila'];
@@ -1582,7 +1607,7 @@ function step(dt) {
 
 /* ---------- Beladen und Abladen ---------- */
 // Der Zug haelt, sobald ein passender Wagen vor der Ladestation steht, und macht einen Wagen nach dem anderen
-let delivered = new Map(); // Lagerhalle -> was dort liegt, das Neueste hinten; gilt bis zum naechsten Laden der Bahn
+let delivered = new Map(); // Lagerhaus -> was dort liegt, das Neueste hinten; gilt bis zum naechsten Laden der Bahn
 let hinted = new Set();    // hier wurde schon gesagt, welcher Wagen fehlt
 const cargoSides = seg => { // Ladestationen neben diesem Feld; in Tunnel und auf Bruecken wird nicht geladen
   const k = key(seg.x, seg.y);
@@ -1624,7 +1649,7 @@ function serve(list, k) { // liefert die Wagen, die hier beladen oder abgeladen 
       const from = give ? place : inWagon(), to = give ? inWagon : () => place;
       walkers.push({ p: fly, cargo: true, from: from.clone(), to, fromScale: give ? .6 : 1, toScale: give ? 1 : .6, t: -j * .35,
         start: give ? null : () => p.visible = false,
-        done: () => { if (give) p.visible = true; else if (last) { delivered.set(k, [...delivered.get(k) || [], good]); showStock(k, objMap.get(k)?.userData.model); } } });
+        done: () => { if (give) p.visible = true; else if (last) { delivered.set(k, [...delivered.get(k) || [], good]); showStock(k, objMap.get(k)?.userData.model); levelStep(good); } } });
     });
     longest = Math.max(longest, (pieces.length - 1) * .35 + 1.3);
   });
@@ -1632,7 +1657,7 @@ function serve(list, k) { // liefert die Wagen, die hier beladen oder abgeladen 
   const text = GOODS[goodOf(zug.wagons[jobs[0]])]; say(give ? text.load : text.drop); if (!give) sfx.yay();
   return jobs;
 }
-function showStock(k, m) { // vor der Halle liegen die letzten Lieferungen
+function showStock(k, m) { // vor dem Lagerhaus liegen die letzten Lieferungen
   const shelf = m?.userData.stock; if (!shelf) return;
   shelf.clear();
   (delivered.get(k) || []).slice(-STOCK.length).forEach((good, i) => { const p = stockPiece(good); p.position.set(STOCK[i][0], .3, STOCK[i][1]); shelf.add(p); });
@@ -1967,6 +1992,7 @@ function playtime() { // am Bauwagen ist immer etwas los
     else if (kind === 'ball') { const u = Math.sin(joy * 2); o.position.x = u * .85; o.position.y = y + (1 - u * u) * 1.1; }
     else if (kind === 'dig') o.rotation.y = -.5 + Math.sin(t * .9) * .75;
     else if (kind === 'nod') o.rotation.z = Math.sin(t * 1.6) * .22;
+    else if (kind === 'fork') o.position.z = .55 + Math.sin(t * .9) * .4;
     else if (kind === 'trolley') o.position.x = Math.sin(t * .7) * 1.05;
     else if (kind === 'jump') o.position.y = Math.max(0, Math.sin(joy * 4 + phase)) * .25;
     else if (kind === 'stir') { o.rotation.z = Math.sin(t * 5) * .12; o.position.y = Math.abs(Math.sin(t * 2.5)) * .05; }
@@ -1993,7 +2019,8 @@ function walkStep(dt) {
 }
 const RIDER = c => { const [skin, hair] = LOOKS[parseInt(c.slice(1), 16)].map(n => typeof n === 'number' ? '#' + n.toString(16).padStart(6, '0') : n); return `<svg viewBox="0 0 40 52"><g fill="#34496b"><path d="M12 36h6v14h-6zM22 36h6v14h-6z"/></g><path fill="${c}" d="M10 22h20l2 16H8z"/><path stroke="${c}" stroke-width="5" stroke-linecap="round" d="M11 24L5 34"/><path class="arm" stroke="${c}" stroke-width="5" stroke-linecap="round" d="M31 24l5 10"/><circle cx="20" cy="12" r="10" fill="${skin}"/><path fill="${hair}" d="M9 12Q8 1 20 1t11 11q-5-2-7-6-5 5-15 6z"/><g fill="#222"><circle cx="16.5" cy="12" r="1.8"/><circle cx="23.5" cy="12" r="1.8"/></g><path d="M15.500 16q4.500 4 9 0" fill="none" stroke="#a3302a" stroke-width="1.8" stroke-linecap="round"/></svg>`; };
 function showRiders() { $('riders').classList.toggle('many', riders > 6); $('riders').innerHTML = riding.slice(0, riders).map((q, i) => `<span style="animation-delay:${-i * .23}s">${RIDER(['#e8443a', '#2f7fe0', '#35a852'][q.c])}</span>`).join(''); }
-function resetRiders() { walkers.forEach(w => scene.remove(w.p)); walkers = []; timers = []; riding = []; seatRiders(); showWaiting(); showCargo(); hinted.clear(); }
+function resetRiders() { const flying = walkers; walkers = []; flying.forEach(w => { scene.remove(w.p); if (w.cargo) w.done(); }); // unterwegs befindliche Ware kommt noch an
+  timers = []; riding = []; seatRiders(); showWaiting(); showCargo(); hinted.clear(); }
 
 const puffs = [];
 function puff() {
@@ -2389,6 +2416,7 @@ const worldJson = () => JSON.stringify({ ...snapshot(), slot: 0 });
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 400); }
 function persist() {
   clearTimeout(saveTimer);
+  if (level && mode !== 'start' && !level.won) { const c = campaign(); c.worlds[level.n] = snapshot(); return saveCampaign(c); } // angefangene Strecke bleibt liegen
   if (mode === 'start' || !slot) return;
   const now = worldJson(); if (now === base) return;
   const id = slot.startsWith('v') ? slot : 'v' + Date.now(), list = variants().filter(v => v.id !== id); // zuletzt Benutzte steht hinten
@@ -2401,7 +2429,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) persi
 function undoButton() { $('bUndo').disabled = !undos.length; }
 function undo() {
   const d = undos.pop(); if (!d) return;
-  load(JSON.parse(d)); auto = null; lastPlaced = null; redrawAll(); resetRiders(); sfx.pop(); undoButton(); save();
+  const stock = delivered; load(JSON.parse(d)); delivered = stock; auto = null; lastPlaced = null; redrawAll(); resetRiders(); sfx.pop(); undoButton(); save();
 }
 function stored(id) { try { return JSON.parse(localStorage.getItem(store(id))); } catch { return null; } }
 function load(d) {
@@ -2410,6 +2438,7 @@ function load(d) {
   things = new Map(d.things.map(o => [key(o.x + dx, o.y + dy), { ...o, x: o.x + dx, y: o.y + dy }]));
   water = new Set((d.water || []).map(([x, y]) => key(x + dx, y + dy)));
   roads = new Set((d.roads || []).map(([x, y]) => key(x + dx, y + dy)));
+  walkers = walkers.filter(w => { if (w.cargo) scene.remove(w.p); return !w.cargo; }); // gehoert zur vorigen Bahn
   mendRoads(); delivered = new Map();
 }
 function loadPreset(id) {
@@ -2423,7 +2452,7 @@ const TOOLS = [
   ['house', '🏡', 'Häuser.'], ['station', '🚉', 'Der Bahnhof. Stell ihn neben die Gleise.'],
   ['tree', '🌲', 'Bäume.'], ['animal', '🐮', 'Tiere.'], ['person', '🧒', 'Fahrgäste. Stell sie neben die Gleise oder auf den Bahnhof, dann steigen sie ein. Auf einem Baum oder Tunnel klettern sie hoch.'],
   ['wagon', '🛖', 'Der Bauwagen. Nochmal tippen, dann spielen die Kinder etwas anderes.'], ['tunnel', '🚇', 'Der Tunnel. Tippe auf ein gerades Gleis. Nochmal tippen ändert den Stein.'],
-  ['cargo', '⛏️', 'Ladestationen für Güterwagen. Stell sie neben die Gleise. In der Lagerhalle wird wieder abgeladen.'],
+  ['cargo', '⛏️', 'Ladestationen für Güterwagen. Stell sie neben die Gleise. Im Lagerhaus wird wieder abgeladen.'],
   ['farm', '🚜', 'Der Bauernhof. Hier wird der Güterwagen beladen. Mit einem Hof fahren Traktoren auf den Straßen.'], ['field', '🌽', 'Felder. Nochmal tippen, dann wächst etwas anderes.'],
   ['fence', '<svg viewBox="0 0 64 64" fill="#a9713d"><path d="M9 14l5-7 5 7v43H9zM27 14l5-7 5 7v43H27zM45 14l5-7 5 7v43H45z"/><path d="M4 23h56v7H4zM4 41h56v7H4z"/></svg>', 'Der Zaun. Male ihn rund um die Tiere, dann laufen sie darin herum.'],
   ['balloon', '🎈', 'Der Heißluftballon. Stell ihn auf die Wiese. Beim Fahren fliegt er herum und besucht den Zug.'],
@@ -2454,7 +2483,7 @@ const SORTS = {
   tunnel: ['Grauer Stein.', 'Sandstein.', 'Roter Fels.', 'Ein Berg mit Schnee.'],
   dock: ['Der Sprungsteg. Platsch!', 'Der Bootssteg. Einsteigen!', 'Der Angelsteg. Beißt schon einer?', 'Enten im Schilf. Quak quak!'],
   farm: ['Die Scheune.', 'Das Bauernhaus.', 'Der Stall.'], field: CROPS,
-  cargo: ['Der Steinbruch. Hier wird die Lore beladen.', 'Der Wald. Hier wird der Holzwagen beladen.', 'Die Ölpumpe. Hier wird der Kesselwagen voll.', 'Der Kran. Hier wird der Containerwagen beladen.', 'Die Lagerhalle. Hier wird alles abgeladen.'],
+  cargo: ['Der Steinbruch. Hier wird die Lore beladen.', 'Der Wald. Hier wird der Holzwagen beladen.', 'Die Ölpumpe. Hier wird der Kesselwagen voll.', 'Der Kran. Hier wird der Containerwagen beladen.', 'Das Lagerhaus. Hier wird alles abgeladen.'],
   balloon: ['Der erste Ballon.', 'Der zweite Ballon.', 'Der dritte Ballon.'],
 };
 const sortPics = new Map();
@@ -2512,10 +2541,10 @@ $('bMove').onclick = () => {
 };
 selectTool('track');
 
-for (const id of ['oval', 'snake', 'empty']) { // Karten auf dem Startbild; 'square' bleibt nur fuer schon Gespeichertes
+for (const id of ['oval', 'snake', 'empty', 'kampagne']) { // Karten auf dem Startbild; 'square' bleibt nur fuer schon Gespeichertes
   const b = document.createElement('button');
   b.dataset.preset = id;
-  b.setAttribute('aria-label', { oval: 'Rechteck', square: 'Quadrat', snake: 'S-Strecke', empty: 'Selber bauen' }[id]);
+  b.setAttribute('aria-label', { oval: 'Rechteck', square: 'Quadrat', snake: 'S-Strecke', empty: 'Selber bauen', kampagne: 'Kampagne: Aufgaben lösen' }[id]);
   b.onclick = () => choose(id);
   $('cards').append(b);
 }
@@ -2527,13 +2556,14 @@ function drawMine() { // eigene Bahnen: Bild der zuletzt gespeicherten mit Stern
     Object.assign(document.createElement('span'), { textContent: '⭐' }));
 }
 function showStart() {
-  endEgg();
+  endEgg(); leaveLevel();
   drawMine();
   openViews(false);
   mode = 'start'; running = false; $('start').classList.remove('hidden');
   ['top', 'build', 'drive', 'hand', 'fleet'].forEach(i => $(i).classList.add('hidden'));
 }
 function choose(id) {
+  if (id === 'kampagne') { audio(); sfx.pop(); showLevels(); say('Die Kampagne! Such dir eine Aufgabe aus.'); return; }
   audio(); sfx.pop();
   $('start').classList.add('hidden'); $('top').classList.remove('hidden');
   slot = id;
@@ -2545,6 +2575,63 @@ function choose(id) {
   if (id === 'empty') { startBuild(); say(PRESETS.empty.say); }
   else { startDrive(); say((PRESETS[id]?.say || 'Deine Welt!') + ' Drück den grünen Knopf!'); }
 }
+/* ---------- Kampagne: Auswahl, Ziel, geschafft ---------- */
+const goodPics = new Map();
+function goodPicture(what) { // Ware oder 'haus'
+  if (!goodPics.has(what)) {
+    const model = what === 'haus' ? BUILD.cargo(HALL) : stockPiece(what), size = new THREE.Box3().setFromObject(model), mid = size.getCenter(new THREE.Vector3()), r = size.getSize(new THREE.Vector3()).length() / 2;
+    goodPics.set(what, snap(model, 120, 120, mid.clone().addScaledVector(new THREE.Vector3(.45, .45, 1).normalize(), r * 3.3).toArray(), mid.toArray()).src);
+  }
+  const img = new Image(); img.src = goodPics.get(what); img.alt = ''; return img;
+}
+const wanted = n => Object.entries(LEVELS[n].goal).flatMap(([good, count]) => Array.from({ length: count }, (_, i) => ({ good, i })));
+function goalRow(n, got = {}) { // jede Ladung ein Bild, geliefert mit Haken, dahinter das Lagerhaus
+  const pic = (what, ok) => { const e = document.createElement('span'); e.append(goodPicture(what)); if (ok) e.className = 'ok'; return e; };
+  return [...wanted(n).map(({ good, i }) => pic(good, i < (got[good] || 0))), Object.assign(document.createElement('b'), { textContent: '➜' }), pic('haus')];
+}
+function drawGoal() { $('goal').classList.toggle('hidden', !level); if (level) $('goal').replaceChildren(...goalRow(level.n, level.got)); }
+$('goal').onclick = () => { sfx.pop(); if (level) say(LEVELS[level.n].say); };
+function showLevels() {
+  const { done } = campaign();
+  $('levelList').replaceChildren(...LEVELS.map((l, n) => {
+    const b = document.createElement('button'), row = document.createElement('div'); b.dataset.level = n; b.setAttribute('aria-label', `Aufgabe ${n + 1}. ${l.say}`);
+    row.append(...goalRow(n)); b.append(thumb(l.world), row);
+    if (done.includes(n)) b.append(Object.assign(document.createElement('i'), { textContent: '⭐' }));
+    b.onclick = () => { sfx.pop(); startLevel(n); };
+    return b;
+  }));
+  $('levels').classList.remove('hidden');
+}
+function startLevel(n) {
+  ['levels', 'win', 'start'].forEach(i => $(i).classList.add('hidden')); $('top').classList.remove('hidden');
+  persist(); slot = null; level = { n, got: {}, won: false };
+  zug = clean(LEVELS[n].train); // der eigene Zug wartet solange
+  depot.visible = false; document.body.classList.add('level');
+  laid = null; load(campaign().worlds[n] || LEVELS[n].world);
+  redrawAll(); buildTrain(); resetRiders(); lastPlaced = null; auto = null;
+  mode = 'start'; startBuild(); pan.set(0, 0, 0); selectTool('track'); drawGoal(); say(LEVELS[n].say);
+}
+function leaveLevel() {
+  $('win').classList.add('hidden'); if (!level) return;
+  level = null; depot.visible = true; linksDirty = true; document.body.classList.remove('level'); drawGoal();
+  zug = fleet.trains[fleet.active]; buildTrain();
+}
+function levelStep(good) { // eine Wagenladung ist im Lagerhaus angekommen
+  if (!level || level.won) return;
+  level.got[good] = (level.got[good] || 0) + 1; drawGoal();
+  const { goal } = LEVELS[level.n];
+  if (Object.keys(goal).some(w => (level.got[w] || 0) < goal[w])) return;
+  level.won = true;
+  const c = campaign(); if (!c.done.includes(level.n)) c.done.push(level.n); delete c.worlds[level.n]; saveCampaign(c); // beim naechsten Mal wieder von vorn
+  setRunning(false); sfx.yay(); say('Geschafft! Toll gemacht, Lokführer!');
+  $('winStars').replaceChildren(...LEVELS.map((_, i) => Object.assign(document.createElement('span'), { textContent: '⭐', className: c.done.includes(i) ? '' : 'open' })));
+  $('winNext').classList.toggle('hidden', level.n === LEVELS.length - 1);
+  $('win').classList.remove('hidden');
+}
+$('winNext').onclick = () => { sfx.pop(); startLevel(level.n + 1); };
+$('winAgain').onclick = () => { sfx.pop(); startLevel(level.n); };
+$('winList').onclick = () => { sfx.pop(); showStart(); showLevels(); };
+$('levelHome').onclick = () => { sfx.pop(); $('levels').classList.add('hidden'); };
 function placeHand() { $('hand').textContent = '👆'; $('hand').style.left = innerWidth / 2 - 20 + 'px'; $('hand').style.top = innerHeight * .46 + 'px'; }
 function setRunning(v) {
   running = v;
@@ -2579,9 +2666,13 @@ function startBuild() {
 }
 function startDrive() {
   $('hand').classList.add('hidden');
+  if (level) { // fehlt noch ein Anschluss? Der Ort huepft
+    const joined = new Set(longest().flatMap(cargoSides)), open = LEVELS[level.n].world.things.filter(o => o.type === 'cargo' && !joined.has(key(o.x, o.y)));
+    if (open.length) { open.forEach(o => bounce.set(key(o.x, o.y), 0)); sfx.no(); say(['Der Steinbruch', 'Der Wald', 'Die Ölpumpe', 'Der Kran', 'Das Lagerhaus'][open[0].variant] + ' hat noch kein Gleis. Bau die Schienen bis dorthin.'); return; }
+  }
   if (!placeTrain()) { startBuild(); sfx.no(); say('Dein Zug braucht zwei Gleise nebeneinander. Tippe auf die Wiese!'); return; }
   mode = 'drive'; setRunning(false); snapCam = true;
-  $('build').classList.add('hidden'); $('drive').classList.remove('hidden'); $('fleet').classList.remove('hidden'); drawFleetBar(); $('bCam').classList.remove('hidden');
+  $('build').classList.add('hidden'); $('drive').classList.remove('hidden'); $('fleet').classList.toggle('hidden', !!level); drawFleetBar(); $('bCam').classList.remove('hidden');
   const g = $('bGo').getBoundingClientRect(), hand = $('hand');
   hand.style.left = g.left + g.width / 2 - 16 + 'px'; hand.style.top = g.top - 50 + 'px'; hand.textContent = '👇'; hand.classList.remove('hidden');
 }
@@ -2825,6 +2916,9 @@ function startPictures() {
       onTrack(g, c, id === 'snake' ? .7 : .2, makeCar('dampf', COLORS[{ oval: 0, square: 1, snake: 2 }[id]]));
       if (id === 'snake') { deco(g, 'tree', 0, 3, -2.4, 1.1); deco(g, 'tree', 1, -3.2, 2, 1.1); }
       else deco(g, 'tree', id === 'oval' ? 0 : 2, 0, -.2, 1.1);
+    } else if (id === 'kampagne') { // Steinbruch und Lagerhaus, dazwischen fehlt ein Stueck Gleis
+      deco(g, 'cargo', 0, -3.6, -1.6, 1.15); deco(g, 'cargo', HALL, 3.4, -1.6, 1.15);
+      miniTrack(g, [[-5, 2.2], [-1.6, 2.2]], false); miniTrack(g, [[1.6, 2.2], [5, 2.2]], false);
     } else { // selber bauen: lose Gleisstuecke und ein Hammer
       miniTrack(g, [[-4.6, -1.8], [-1.2, -2.6]], false);
       miniTrack(g, [[1.2, -2.2], [3.6, -.8], [4.2, 1.8]], false);
@@ -3091,6 +3185,7 @@ function eggSpurs() {
   return spur;
 }
 function feederRoute() {
+  if (level) return null; // in der Kampagne gibt es keine Drehscheibe
   const spur = eggSpurs(), goal = longest().filter(t => !spur.has(key(t.x, t.y)));
   if (stillFits(goal)) return { cells: laid.cells, join: tracks.get(laid.join), from: laid.from };
   const route = findRoute(goal);
@@ -3486,6 +3581,7 @@ const wiped = new Set();
 function apply(c, dragging) {
   const k = key(c.x, c.y), o = things.get(k), t = tracks.get(k);
   $('hand').classList.add('hidden');
+  if (level && tool === 'erase' && !t) { if (!dragging && (o || water.has(k))) { nope(c); say('Das bleibt stehen. Du kannst nur Schienen wegwischen.'); } return; }
   if (isGate(c) && tool !== 'erase' && tool !== 'track') { if (!dragging) { nope(c); say('Hier geht es zur Drehscheibe.'); } return; }
   if (tool === 'erase') {
     if (!dragging) wiped.clear();
@@ -3698,6 +3794,7 @@ const api = window.__bahn = {
   feederAt: () => feederAt,
   who: () => ({ walking: walkers.length, zug: riding.map(q => q.c), bahnhof: [...waitingAt.values()] }),
   cargo: () => ({ wagons: [...zug.wagons], load: [...zug.load], visible: cars.slice(1).map(c => c.userData.cargo?.children.filter(p => p.visible).length ?? 0), flying: walkers.filter(w => w.cargo).length, delivered: Object.fromEntries(delivered) }),
+  level: () => level && { n: level.n, got: { ...level.got }, won: level.won },
   station: () => [...objMap].filter(([k]) => things.get(k)?.type === 'station').map(([k, g]) => [things.get(k).people || 0, g.userData.model.userData.people.filter(p => p.visible).length]),
   herd: () => [...herd].map(([k, a]) => [k, a.v, +a.x.toFixed(1), +a.z.toFixed(1), a.doing, !!pen(things.get(k))]),
   balloons: () => [...flyers.values()].map(f => [f.pos.x, f.pos.z, f.pos.y, f.phase, !!f.visit]),
