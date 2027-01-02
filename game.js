@@ -42,26 +42,26 @@ for (const name of ['pfeife', 'tschuff']) (async () => {
   new C(1, 1, 44100).decodeAudioData(data, b => takes[name] = b, () => {});
 })().catch(() => {});
 // Stueck einer Aufnahme: ab "from" Sekunden, "dur" lang, weich ein- und ausgeblendet; cut daempft das Scharfe
-function play(name, { delay = 0, from = 0, dur, rate = 1, vol = 1, cut = 6000, fade = .12 }) {
+function play(name, { delay = 0, from = 0, dur, rate = 1, vol = .45, cut = 3000, fade = .12 }) {
   if (!settings.sound || !audio() || !takes[name]) return;
   const t = ac.currentTime + delay, n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
   n.buffer = takes[name]; n.playbackRate.value = rate; f.type = 'lowpass'; f.Q.value = .5; f.frequency.value = cut;
-  g.gain.value = 0; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .02); // von Anfang an leise, sonst knackt es
+  g.gain.value = 0; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .03); // von Anfang an leise, sonst knackt es
   g.gain.setValueAtTime(vol, t + dur - fade); g.gain.linearRampToValueAtTime(0, t + dur);
   n.connect(f).connect(g).connect(ac.destination); n.start(t, from); n.stop(t + dur + .02);
 }
 // Auspuffschlag "tschuff" einer kleinen Lok: etwas hoeher und gedaempft, jeder vierte ist kraeftiger
 let chuffs = 0;
 function chuff() {
-  play('tschuff', { dur: Math.min(.42, 1.9 / speed), rate: 1.2 + Math.random() * .06, vol: chuffs++ % 4 ? .24 : .32, cut: 2200, fade: .15 });
+  play('tschuff', { dur: Math.min(.42, 1.9 / speed), rate: 1.12 + Math.random() * .06, vol: chuffs++ % 4 ? .24 : .3, fade: .15 });
 }
 const sfx = {
   pop: () => tone(300, .14, 'triangle', .25, 0, 700),
   off: () => tone(500, .18, 'triangle', .2, 0, 150),
   no: () => tone(220, .2, 'sine', .15),
   horn: (echo) => { // Dampfpfeife: "tuut tuuuut", im Tunnel mit Echo
-    play('pfeife', { from: .35, dur: .32, rate: 1.1, vol: .42 }); play('pfeife', { delay: .42, from: .5, dur: 1.15, rate: 1.1, vol: .42, fade: .3 });
-    if (echo) play('pfeife', { delay: 1.6, from: .6, dur: .9, rate: 1.1, vol: .14, cut: 1500, fade: .4 });
+    play('pfeife', { from: .1, dur: .34 }); play('pfeife', { delay: .44, from: .4, dur: 1.3, fade: .35 });
+    if (echo) play('pfeife', { delay: 1.75, from: .6, dur: .9, vol: .14, cut: 800, fade: .4 });
   },
   chuff,
   yay: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .25, 'triangle', .2, i * .13)),

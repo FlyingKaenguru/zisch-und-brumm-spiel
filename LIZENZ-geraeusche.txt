@@ -1,7 +1,7 @@
 Geraeusche (beide CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/)
 
-pfeife.mp3: "Steam Whistle.mp3" von Bidone, https://freesound.org/s/71778/
+pfeife.mp3: "d_s480_whistleecho.wav" von relwin, https://freesound.org/s/686065/
 tschuff.mp3: "single steam train chuff" von birdOfTheNorth, https://freesound.org/s/623817/
   nach der Aufnahme von keithpeter (ebenfalls CC0), https://freesound.org/s/125211/
 
-Beide sind gekuerzt und in der Lautstaerke angepasst.
+Beide sind gekuerzt, im Klang waermer gemacht und in der Lautstaerke angepasst.
