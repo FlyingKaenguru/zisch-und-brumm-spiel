@@ -5,6 +5,11 @@
 <title>Zisch &amp; Brumm</title>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Zisch &amp; Brumm">
+<meta name="theme-color" content="#aee0ff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
 <meta name="claude:search" content="Ein 3D-Eisenbahnspiel für kleine Kinder im Handy-Browser. Gleise durch Tippen legen, Häuser, Bäume und Tiere aufstellen und als Lokführer durch die Landschaft fahren. Bunte Klemmbaustein-Optik mit Ton und deutscher Sprachausgabe.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <style>
@@ -296,5 +301,18 @@ body:has(#parents:not(.hidden)) #bFull,body:has(#sleep:not(.hidden)) #bFull{disp
 
 <script type="importmap">{"imports":{"three":"./three.module.js"}}</script>
 <script type="module" src="game.js"></script>
+<script>
+// Offline-Speicher, siehe sw.js. Eigenes Skript, damit es auch laeuft, wenn game.js einen Fehler hat
+addEventListener('load', async () => { try { await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }); } catch {} });
+// Die App bleibt auf dem Handy oft tagelang offen: nach einer Stunde Pause neu laden, aber nur auf dem Startbild
+{
+  let left = 0;
+  const hidden = id => document.getElementById(id).classList.contains('hidden');
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) left = Date.now();
+    else if (left && Date.now() - left > 36e5 && navigator.serviceWorker?.controller && !hidden('start') && hidden('sleep')) location.reload();
+  });
+}
+</script>
 </body>
 </html>
