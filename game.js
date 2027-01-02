@@ -35,8 +35,26 @@ function tone(freq, dur = .2, type = 'sine', vol = .2, delay = 0, endFreq) {
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + .05);
 }
+// hohe, leicht schiefe Toene plus Dampfrauschen
+function whistle(delay, dur, loud = 1) {
+  if (!settings.sound || !audio()) return;
+  const t = ac.currentTime + delay, out = ac.createGain();
+  out.gain.setValueAtTime(.001, t); out.gain.linearRampToValueAtTime(loud, t + .05);
+  out.gain.setValueAtTime(loud, t + dur - .08); out.gain.linearRampToValueAtTime(.001, t + dur);
+  out.connect(ac.destination);
+  for (const [f, v] of [[880, .09], [1109, .08], [1318, .06]]) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(f * .93, t); o.frequency.exponentialRampToValueAtTime(f, t + .09);
+    g.gain.value = v; o.connect(g).connect(out); o.start(t); o.stop(t + dur);
+  }
+  const buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate), data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const noise = ac.createBufferSource(), filter = ac.createBiquadFilter(), ng = ac.createGain();
+  noise.buffer = buf; filter.type = 'bandpass'; filter.frequency.value = 1800; filter.Q.value = 1.2; ng.gain.value = .12;
+  noise.connect(filter).connect(ng).connect(out); noise.start(t);
+}
 // Dampf ist dunkles Rauschen (tiefe Anteile ueberwiegen), ein kurzer Nachhall macht daraus "draussen"
-let hissBuf = null, pipeWave = null, yard = null, chuffs = 0;
+let hissBuf = null, yard = null, chuffs = 0;
 function steamOut() {
   if (yard) return yard;
   const rate = ac.sampleRate, echo = ac.createBuffer(1, Math.ceil(rate * .9), rate), e = echo.getChannelData(0);
@@ -44,7 +62,6 @@ function steamOut() {
   const d = hissBuf.getChannelData(0);
   for (let i = 0, slow = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; slow = slow * .96 + w * .04; d[i] = slow * 3.5 + w * .12; }
   for (let i = 0, slow = 0; i < e.length; i++) { slow = slow * .8 + (Math.random() * 2 - 1) * .2; e[i] = slow * Math.exp(-i / rate * 6); }
-  pipeWave = ac.createPeriodicWave(new Float32Array(4), new Float32Array([0, 1, .2, .05]));
   yard = ac.createGain();
   const hall = ac.createConvolver(), wet = ac.createGain();
   hall.buffer = echo; wet.gain.value = .35;
@@ -60,22 +77,6 @@ function steam(t, attack, hold, fade, vol, freq, endFreq = freq) {
   g.gain.exponentialRampToValueAtTime(vol * .02, end); g.gain.linearRampToValueAtTime(0, end + .03);
   n.connect(f).connect(g).connect(out); n.start(t, Math.random() * 2); n.stop(end + .05);
 }
-// Dampfpfeife: tiefer, weicher Dreiklang, der beim Anblasen hochzieht und am Ende absackt, dazu Dampf
-function whistle(delay, dur, loud = 1) {
-  if (!settings.sound || !audio()) return;
-  const t = ac.currentTime + delay, end = t + dur, stop = end + .25, g = ac.createGain(), out = steamOut();
-  g.gain.value = 0; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud, t + .09);
-  g.gain.setValueAtTime(loud, end); g.gain.exponentialRampToValueAtTime(.001, stop);
-  g.connect(out);
-  for (const [f, v] of [[330, .13], [415, .1], [494, .08]]) {
-    const o = ac.createOscillator(), og = ac.createGain();
-    o.setPeriodicWave(pipeWave); og.gain.value = v;
-    o.frequency.setValueAtTime(f * .8, t); o.frequency.exponentialRampToValueAtTime(f, t + .16);
-    o.frequency.setValueAtTime(f, end); o.frequency.exponentialRampToValueAtTime(f * .88, stop);
-    o.connect(og).connect(g); o.start(t); o.stop(stop);
-  }
-  steam(t, .03, dur, .5, .16 * loud, 2600, 1400);
-}
 // Auspuffschlag "tschuff": jeder vierte ist kraeftiger; bei schneller Fahrt kuerzer
 function chuff() {
   if (!settings.sound || !audio()) return;
@@ -87,8 +88,8 @@ const sfx = {
   off: () => tone(500, .18, 'triangle', .2, 0, 150),
   no: () => tone(220, .2, 'sine', .15),
   horn: (echo) => { // Dampfpfeife: "tuut tuuuut", im Tunnel mit Echo
-    whistle(0, .2); whistle(.45, .85);
-    if (echo) whistle(1.65, .6, .3);
+    whistle(0, .25); whistle(.36, .8);
+    if (echo) whistle(1.4, .6, .35);
   },
   chuff,
   yay: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .25, 'triangle', .2, i * .13)),
