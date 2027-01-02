@@ -1318,7 +1318,9 @@ function wheels(body) {
     const n = cyl(body, .12, .2, 0xffd43b, x, .5, z); n.rotation.z = Math.PI / 2;
   }
 }
-const SEAT_Z = [.44, -.11, -.66], SEAT_Y = .76, SEATED = .74; // drei Baenke hintereinander, Hoehe und Groesse der Sitzenden
+const glass = new THREE.MeshLambertMaterial({ color: 0xdff4ff, transparent: true, opacity: .16, depthWrite: false });
+function pane(p, w, h, d, x, y, z) { const m = new THREE.Mesh(geo(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)), glass); m.position.set(x, y, z); p.add(m); }
+const SEAT_Z = [.44, -.11, -.66], SEAT_Y = .62, SEATED = .74; // drei Baenke hintereinander, Hoehe und Groesse der Sitzenden
 function makeCar(type, color, loaded = true) { // loaded: mit Ladung (Knopfbilder zeigen immer den vollen Wagen)
   const g = new THREE.Group(), body = new THREE.Group(), cab = new THREE.Group();
   g.add(body); body.add(cab); g.userData.cab = cab; // cab wird in der Lokfuehrersicht ausgeblendet
@@ -1349,11 +1351,14 @@ function makeCar(type, color, loaded = true) { // loaded: mit Ladung (Knopfbilde
     for (const x of [-.35, .35]) ball(body, .12, 0xfff3a0, x, 1.1, 1);
   } else if (type === 'offen') {
     box(body, 1.3, .12, 1.8, color, 0, .82, 0);
-    for (const x of [-.6, .6]) box(body, .12, .5, 1.8, color, x, 1.1, 0);
-    for (const z of [-.86, .86]) box(body, 1.3, .5, .12, color, 0, 1.1, z);
-    for (const x of [-.6, .6]) box(body, .18, .1, 1.9, 0xf1f3f5, x, 1.38, 0); // heller Rand, oben offen: so sieht man die Fahrgaeste
-    for (const z of [-.86, .86]) box(body, 1.38, .1, .18, 0xf1f3f5, 0, 1.38, z);
-    for (const z of SEAT_Z) box(body, 1.06, .1, .34, 0xb9793f, 0, 1.08, z); // Baenke
+    for (const x of [-.6, .6]) { box(body, .12, .36, 1.84, color, x, 1.02, 0); box(body, .16, .08, 1.9, 0xf1f3f5, x, 1.2, 0); }
+    for (const z of [-.86, .86]) { box(body, 1.3, .36, .12, color, 0, 1.02, z); box(body, 1.34, .08, .16, 0xf1f3f5, 0, 1.2, z); }
+    for (const x of [-.6, .6]) for (const z of [-.87, .87]) box(body, .1, 1.3, .1, color, x, 1.8, z); // nur an den Ecken Pfosten, dazwischen grosse Fenster
+    for (const x of [-.6, .6]) pane(body, .02, 1.16, 1.66, x, 1.82, 0);
+    for (const z of [-.87, .87]) pane(body, 1.12, 1.16, .02, 0, 1.82, z);
+    box(body, 1.36, .1, 1.9, color, 0, 2.43, 0); box(body, 1.3, .1, 1.98, 0xf1f3f5, 0, 2.52, 0); // hohes, schmales Dach: auch schraeg von oben sieht man die Gesichter
+    for (const z of [-.55, .55]) stud(body, 0, 2.57, z, 0xf1f3f5);
+    for (const z of SEAT_Z) box(body, 1.06, .1, .34, 0xb9793f, 0, .94, z); // Baenke
   } else if (type === 'gueter') {
     box(body, 1.3, 1.15, 1.8, color, 0, 1.33, 0);
     box(body, 1.42, .16, 1.9, 0x555f6b, 0, 1.98, 0);
