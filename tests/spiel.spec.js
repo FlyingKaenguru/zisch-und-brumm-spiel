@@ -160,3 +160,141 @@ test('Osterei: der Zug kracht in den Bauernhof und setzt zurück', async ({ page
   await vor(page, .5);
   expect((await zustand(page)).loco).not.toEqual(vorher); // er faehrt weiter, weg vom Hof
 });
+
+// Lange Gerade mit Steinbruch vorne und Lagerhaus hinten, dazu ein eigener Zug
+async function ladeBahn(page, wagen) {
+  await page.addInitScript(w => localStorage.getItem('bahn-zuege') || localStorage.setItem('bahn-zuege', JSON.stringify({ active: 0, trains: [{ loco: 'diesel', color: 1, wagons: w }, { loco: 'dampf', color: 0, wagons: ['offen'] }] })), wagen);
+  await oeffne(page);
+  await baueGleis(page, 1, 11);
+  await werkzeug(page, 'cargo');
+  await page.locator('#picks [data-sort="0"]').click();
+  await tippe(page, 6, 5);
+  await werkzeug(page, 'cargo');
+  await page.locator('#picks [data-sort="4"]').click();
+  await tippe(page, 10, 5);
+  await werkzeug(page, 'go');
+}
+const fracht = page => page.evaluate(() => window.__bahn.cargo());
+const fahreBis = (page, bedingung) => page.evaluate(text => { // hoechstens 60 Sekunden Spielzeit
+  const fertig = new Function('c', 'return ' + text);
+  for (let i = 0; i < 150; i++) { if (fertig(window.__bahn.cargo())) return true; window.__bahn.advance(.4); }
+  return false;
+}, bedingung);
+
+test('Güterwagen: Loren am Steinbruch beladen, am Lagerhaus abladen', async ({ page }) => {
+  await ladeBahn(page, ['lore', 'holz', 'lore']); // gespeicherter Zug von frueher, ohne Angabe zur Ladung
+  expect(await fracht(page)).toMatchObject({ load: [0, 0, 0], visible: [0, 0, 0], delivered: {} });
+
+  await page.locator('#bGo').click();
+  expect(await fahreBis(page, 'c.load[0] && c.load[2] && !c.flying')).toBe(true);
+  expect(await fracht(page)).toMatchObject({ load: [1, 0, 1], visible: [5, 0, 5] }); // der Holzwagen bleibt leer
+
+  expect(await fahreBis(page, 'c.delivered["10,5"]?.length === 2')).toBe(true);
+  expect(await fracht(page)).toMatchObject({ load: [0, 0, 0], visible: [0, 0, 0], delivered: { '10,5': ['stein', 'stein'] } });
+});
+
+test('Güterwagen: die Ladung bleibt beim Umbauen und nach dem Neuladen im Wagen', async ({ page }) => {
+  await ladeBahn(page, ['lore']);
+  await page.locator('#bGo').click();
+  expect(await fahreBis(page, 'c.load[0]')).toBe(true);
+  await page.locator('#bBuild').click(); // mitten im Beladen
+  await vor(page, .1);
+  expect(await fracht(page)).toMatchObject({ load: [1], visible: [5], flying: 0 });
+
+  await page.reload();
+  await page.waitForFunction(() => window.__bahn);
+  expect(await fracht(page)).toMatchObject({ load: [1], visible: [5] });
+});
+
+test('Güterwagen: jede Ware findet ihren Wagen', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('bahn-zuege', JSON.stringify({ active: 0, trains: [{ loco: 'elok', color: 2, wagons: ['holz', 'tank', 'container', 'gueter'] }, { loco: 'dampf', color: 0, wagons: [] }] })));
+  await oeffne(page);
+  await baueGleis(page, 1, 11);
+  for (const [sorte, x] of [[1, 7], [2, 8], [3, 9]]) {
+    await werkzeug(page, 'cargo');
+    await page.locator(`#picks [data-sort="${sorte}"]`).click();
+    await tippe(page, x, 5);
+  }
+  await werkzeug(page, 'farm');
+  await page.locator('#picks [data-sort="0"]').click();
+  await tippe(page, 10, 5);
+  await werkzeug(page, 'go');
+  await page.locator('#bGo').click();
+  expect(await fahreBis(page, 'c.load.every(Boolean) && !c.flying')).toBe(true);
+  expect((await fracht(page)).visible).toEqual([3, 4, 1, 4]);
+});
+
+test('Güterwagen: am Gleisende werden auch die hinteren Wagen beladen', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('bahn-zuege', JSON.stringify({ active: 0, trains: [{ loco: 'elok', color: 2, wagons: ['offen', 'lore', 'lore', 'lore'] }, { loco: 'dampf', color: 0, wagons: [] }] })));
+  await oeffne(page);
+  await baueGleis(page, 2, 10);
+  await werkzeug(page, 'cargo');
+  await page.locator('#picks [data-sort="0"]').click();
+  await tippe(page, 10, 5); // neben dem letzten Gleis
+  await werkzeug(page, 'go');
+  await page.locator('#bGo').click();
+  expect(await fahreBis(page, 'c.load.join() === "0,1,1,1" && !c.flying')).toBe(true);
+  expect((await fracht(page)).visible).toEqual([0, 5, 5, 5]);
+});
+
+// Kampagne: eine Aufgabe oeffnen und das Gleis Feld fuer Feld legen
+async function oeffneAufgabe(page, n) {
+  await page.locator('#cards [data-preset=kampagne]').click();
+  await page.locator(`#levelList [data-level="${n}"]`).click();
+  await vor(page, .1);
+}
+async function lege(page, ...ecken) { // von Ecke zu Ecke, waagrecht oder senkrecht
+  let [x, y] = ecken[0];
+  await tippe(page, x, y);
+  for (const [zx, zy] of ecken.slice(1)) while (x !== zx || y !== zy) { x += Math.sign(zx - x); y += Math.sign(zy - y); await tippe(page, x, y); }
+}
+const aufgabe = page => page.evaluate(() => window.__bahn.level());
+const bisGeschafft = page => page.evaluate(() => { // hoechstens 80 Sekunden Spielzeit
+  for (let i = 0; i < 200 && !window.__bahn.level().won; i++) window.__bahn.advance(.4);
+  return window.__bahn.level();
+});
+const STRECKEN = [
+  [[5, 6], [11, 6]],
+  [[5, 5], [7, 5], [9, 5], [9, 7], [11, 7]],
+  [[5, 5], [7, 5], [7, 4], [10, 4], [10, 8], [8, 8]],
+];
+const ZIELE = [{ stein: 1 }, { holz: 2 }, { stein: 1, oel: 1 }];
+
+for (const n of [0, 1, 2]) test(`Kampagne: Aufgabe ${n + 1} lässt sich lösen`, async ({ page }) => {
+  await oeffne(page);
+  await oeffneAufgabe(page, n);
+  await lege(page, ...STRECKEN[n]);
+  await werkzeug(page, 'go');
+  await page.locator('#bGo').click();
+  expect(await bisGeschafft(page)).toEqual({ n, got: ZIELE[n], won: true });
+  await expect(page.locator('#win')).toBeVisible();
+  await expect(page.locator('#winNext')).toBeVisible({ visible: n < 2 });
+  await page.locator('#winList').click();
+  await expect(page.locator(`#levelList [data-level="${n}"] i`)).toHaveText('⭐');
+});
+
+test('Kampagne: Orte bleiben stehen, angefangene Strecke bleibt, freies Spiel ist unberührt', async ({ page }) => {
+  await oeffne(page);
+  await page.evaluate(() => localStorage.setItem('bahn-zuege', JSON.stringify({ active: 0, trains: [{ loco: 'elok', color: 2, wagons: ['offen'] }, { loco: 'dampf', color: 0, wagons: [] }] })));
+  await page.reload();
+  await page.waitForFunction(() => window.__bahn);
+  await oeffneAufgabe(page, 0);
+  const { things } = await zustand(page);
+  await werkzeug(page, 'erase');
+  await tippe(page, 5, 5); // der Steinbruch
+  expect((await zustand(page)).things).toBe(things);
+
+  await werkzeug(page, 'track');
+  await lege(page, [5, 6], [8, 6]);
+  await werkzeug(page, 'go'); // das Lagerhaus hat noch kein Gleis
+  expect(await zustand(page)).toMatchObject({ mode: 'build', tracks: 4 });
+
+  await page.locator('#bHome').click();
+  expect(await aufgabe(page)).toBe(null);
+  expect((await fracht(page)).wagons).toEqual(['offen']); // wieder der eigene Zug
+  await page.reload();
+  await page.waitForFunction(() => window.__bahn);
+  expect(await gespeichert(page)).toEqual([]); // keine eigene Bahn angelegt
+  await oeffneAufgabe(page, 0);
+  expect(await zustand(page)).toMatchObject({ tracks: 4 });
+});
