@@ -2958,26 +2958,29 @@ function startPictures() {
 }
 /* Startbildschirm: ein kleiner Film. Der Zug faehrt in den Bahnhof, Leute steigen aus und ein, er faehrt weiter. */
 const stage = new THREE.Scene(), stageCam = new THREE.PerspectiveCamera(45, 1, .1, 300);
-const show = { t: 0, round: 0, smoke: [], clouds: [], folk: [], train: new THREE.Group(), puff: 0 };
+const show = { t: 0, round: 0, smoke: [], clouds: [], folk: [], train: new THREE.Group(), puff: 0, lamp: new THREE.DirectionalLight(0xfff2d6, 2.1) };
 function buildStage() {
   stage.background = new THREE.Color(0x9fd8ff);
   stage.fog = new THREE.Fog(0x9fd8ff, 45, 110);
-  stage.add(new THREE.HemisphereLight(0xffffff, 0x6a8f4a, 1.7));
-  const lamp = new THREE.DirectionalLight(0xfff2d6, 1.7); lamp.position.set(8, 16, 12); stage.add(lamp);
-  const land = new THREE.Group(); stage.add(land);
+  stage.add(new THREE.HemisphereLight(0xffffff, 0x6a8f4a, 1.45));
+  const lamp = show.lamp; lamp.position.set(13, 17, 9); lamp.castShadow = true; stage.add(lamp); // Sonne von rechts: Schatten fallen sichtbar nach links
+  lamp.shadow.mapSize.set(1024, 1024); lamp.shadow.radius = 3; lamp.shadow.normalBias = .05;
+  Object.assign(lamp.shadow.camera, { left: -19, right: 19, top: 15, bottom: -15, near: 1, far: 60 });
+  const land = new THREE.Group(), far = new THREE.Group(); stage.add(land, far);
   box(land, 200, 1, 100, 0x8fcf5a, 0, -.5, -30);
-  for (const [x, z, r, h, c] of [[-13, -30, 11, 7, 0x7fc255], [6, -38, 15, 10, 0x74b84e], [22, -28, 10, 6, 0x86c85a], [-30, -40, 14, 9, 0x6fb04a]]) ball(land, 1, c, x, 0, z).scale.set(r, h, r * .6);
+  for (const [x, z, r, h, c] of [[-13, -30, 11, 7, 0x7fc255], [6, -38, 15, 10, 0x74b84e], [22, -28, 10, 6, 0x86c85a], [-30, -40, 14, 9, 0x6fb04a]]) ball(far, 1, c, x, 0, z).scale.set(r, h, r * .6);
+  bake(far, false); // ferne Huegel ohne Schatten, das spart Rechenzeit
   miniTrack(land, [[-34, 0], [0, 0], [34, 0]], false);
   box(land, 8, .3, 1.7, 0xbfc5cc, -.3, .15, 2); // Bahnsteig vorne, damit man alle sieht
   box(land, 8, .08, .2, 0xffd93b, -.3, .32, 1.25);
   deco(land, 'house', 0, -1.5, -5.2, 1.1); deco(land, 'house', 1, 7.5, -10, 1.1); deco(land, 'house', 2, -9, -12, 1.1);
   for (const [v, x, z, s] of [[0, -5.6, -3.4, 1.2], [1, 4.6, -4.2, 1.2], [2, 6.6, -2.6, 1], [0, -8, -6, 1.4], [0, 2, -12, 1.5], [1, -4, -16, 1.6], [2, 11, -15, 1.6], [0, 13, -5, 1.3], [1, -13, -4, 1.3], [1, -6, 4.6, .8], [0, 6, 5, .9]]) deco(land, 'tree', v, x, z, s);
   flowers(land);
-  bake(land, false);
+  bake(land);
   deco(stage, 'animal', 0, -3, 6.4, .6); deco(stage, 'animal', 1, 2.8, 7.4, .6);
   for (let i = 0; i < 4; i++) {
     const c = new THREE.Group();
-    for (const [x, y, s] of [[-1.3, 0, 1], [0, .45, 1.45], [1.4, 0, 1.1]]) ball(c, s, 0xffffff, x, y, 0);
+    for (const [x, y, s] of [[-1.3, 0, 1], [0, .45, 1.45], [1.4, 0, 1.1]]) ball(c, s, 0xffffff, x, y, 0).castShadow = false;
     c.position.set(-18 + i * 11, 11 + (i % 2) * 3.5, -22 - (i % 3) * 3); stage.add(c); show.clouds.push(c);
   }
   stage.add(show.train);
@@ -2986,8 +2989,8 @@ function buildStage() {
 }
 // Blumen in lockeren Grueppchen, dazwischen leere Wiese; fester Startwert, damit die Wiese immer gleich aussieht
 function flowers(land) {
-  let seed = 11; const rnd = (a, b) => { seed = seed * 16807 % 2147483647; return a + seed / 2147483647 * (b - a); };
-  const taken = [[-3, 6.4, 1.3], [2.8, 7.4, 1.3], [-6, 4.6, .6], [6, 5, .6], [0, 11.2, 1.7]]; // Kuh, Schaf, Baeume, Platz fuer Impressum: x, z, Abstand
+  let seed = 29; const rnd = (a, b) => { seed = seed * 16807 % 2147483647; return a + seed / 2147483647 * (b - a); };
+  const taken = [[-3, 6.4, 1.3], [2.8, 7.4, 1.3], [-6, 4.6, .6], [6, 5, .6], [0, 10.9, 2.5]]; // Kuh, Schaf, Baeume, Platz fuer Impressum: x, z, Abstand
   const free = (x, z) => z > 1.6 && z < 12 && !(Math.abs(x + .3) < 4.4 && z < 3.3) && taken.every(([a, b, d]) => Math.hypot(x - a, z - b) > d);
   for (let i = 0; i < 36; i++) { // je ein Grueppchen pro Feld (9 x 4), darin frei verschoben: weder Reihen noch grosse Loecher
     const cx = -12.6 + (i % 9 + rnd(0, 1)) * 2.8, cz = 1.6 + (Math.floor(i / 9) + rnd(0, 1)) * 2.5;
@@ -2995,10 +2998,17 @@ function flowers(land) {
       const x = cx + rnd(-.9, .9), z = cz + rnd(-.7, .7), color = [0xffffff, 0xffd93b, 0xff8fb0][Math.floor(rnd(0, 3))];
       if (!free(x, z)) continue;
       taken.push([x, z, .5]);
-      const g = new THREE.Group(), head = new THREE.Group(), h = rnd(.2, .36);
-      cyl(g, .025, h, 0x4f9a35, 0, h / 2, 0, .025, 5);
-      for (let k = 0; k < 5; k++) cyl(head, .075, .04, color, Math.sin(k * Math.PI * .4) * .095, 0, Math.cos(k * Math.PI * .4) * .095, .075, 8);
-      cyl(head, .06, .07, color === 0xffd93b ? 0xf08a24 : 0xffc928, 0, .02, 0, .06, 8);
+      const g = new THREE.Group(), head = new THREE.Group(), h = rnd(.34, .5), turn = rnd(-.5, .5);
+      cyl(g, .028, h, 0x3f8a2c, 0, h / 2, 0, .028, 5);
+      for (const side of [-1, 1]) { // zwei gruene Blaetter am Stiel
+        const leaf = new THREE.Group(); leaf.position.y = h * (side < 0 ? .2 : .36); leaf.rotation.set(.5, turn, side * .55);
+        cyl(leaf, .1, .03, 0x3f9a34, side * .15, 0, 0, .1, 8).scale.set(1.6, 1, .75); g.add(leaf);
+      }
+      for (let k = 0; k < 5; k++) { // fuenf laengliche Bluetenblaetter mit Luecken dazwischen
+        const petal = new THREE.Group(); petal.rotation.y = k * Math.PI * .4;
+        cyl(petal, .075, .04, color, 0, 0, .135, .075, 10).scale.set(1, 1, 1.4); head.add(petal);
+      }
+      cyl(head, .07, .07, color === 0xffd93b ? 0xf08a24 : 0xffc928, 0, .02, 0, .06, 10);
       head.position.y = h; head.rotation.set(rnd(.6, 1), rnd(-.3, .3), rnd(-.25, .25)); g.add(head); // Bluete schaut zur Kamera
       g.position.set(x, 0, z); g.scale.setScalar(rnd(.95, 1.3)); land.add(g);
     }
@@ -3025,19 +3035,19 @@ function playStage(dt) {
     const from = leaving ? car : home, to = leaving ? home : car;
     dress(p, who);
     p.position.lerpVectors(from, to, e);
-    const walking = u > 0 && u < 1, happy = !walking && t < OUT + 1;
-    // Meist stehen sie ruhig; alle paar Sekunden winkt einer und macht dabei einen kleinen Hopser
-    const beat = (t + i * .9) % 3.9, joy = happy && beat < 1.5 ? Math.sin(beat / 1.5 * Math.PI) : 0;
-    p.position.y += walking ? Math.abs(Math.sin(t * 9)) * .1 : joy && beat > .5 && beat < 1 ? Math.sin((beat - .5) * 2 * Math.PI) * .22 : 0;
-    p.rotation.z = walking ? Math.sin(t * 9) * .06 : 0;
-    p.traverse(o => { if (o.name === 'arm') o.rotation.z = o.userData.side * (.3 + joy * (2.2 + Math.sin(t * 7) * .2)); });
+    const walking = u > 0 && u < 1;
+    p.position.y += walking ? Math.abs(Math.sin(t * 9)) * .1 : 0;
+    // Jeder winkt einmal mit einem Arm, ohne zu huepfen: Wartende dem ankommenden Zug, Ausgestiegene dem abfahrenden
+    const w = t - (leaving ? OUT - .3 : 1.6) - (i % 2) * .6, lift = ease(clamp01(w / .6)) * ease(clamp01((3 - w) / .7)), hand = i % 2 ? 1 : -1;
+    p.rotation.z = walking ? Math.sin(t * 9) * .06 : -hand * lift * .04;
+    p.traverse(o => { if (o.name === 'arm') { const s = o.userData.side; o.rotation.z = s * (.3 + (s === hand ? lift * (2.15 + Math.sin(w * 7) * .28) : 0)); } });
     p.visible = leaving ? u > 0 : u < 1;
   });
   show.clouds.forEach((c, i) => { c.position.x += dt * (.5 + i * .12); if (c.position.x > 26) c.position.x = -26; });
   show.puff -= dt;
   if (show.steam && show.puff <= 0) {
     show.puff = t > IN && t < OUT ? .7 : .25;
-    const m = ball(stage, .28, 0xffffff, show.train.position.x + 2.85, 2.9, 0); show.smoke.push({ m, life: 1.8 });
+    const m = ball(stage, .28, 0xffffff, show.train.position.x + 2.85, 2.9, 0); m.castShadow = false; show.smoke.push({ m, life: 1.8 });
   }
   for (let i = show.smoke.length - 1; i >= 0; i--) {
     const p = show.smoke[i]; p.life -= dt; p.m.position.y += dt * 1.5; p.m.position.x -= dt * .5; p.m.scale.setScalar(Math.max(.1, Math.min(2.4 - p.life, p.life * 2.4)));
@@ -3801,7 +3811,7 @@ function watchSpeed(seconds) {
   if (frames / spent < 40) {
     slow++;
     renderer.setPixelRatio(Math.min(devicePixelRatio, slow === 1 ? 1.25 : 1));
-    if (slow === 2) sun.castShadow = false;
+    if (slow === 2) sun.castShadow = show.lamp.castShadow = false;
   }
   frames = 0; spent = -1;
 }
