@@ -2,7 +2,8 @@
 // Ein neuer Stand wird immer vollstaendig geladen und erst beim Oeffnen der Seite uebernommen, damit nie alte und neue Dateien gemischt laufen.
 // Neue Dateien, die das Spiel offline braucht, hier eintragen.
 const FILES = ['./', 'game.js', 'three.module.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png',
-  'icons/icon-maskable-512.png', 'impressum.html', 'datenschutz.html', 'LIZENZ-three.txt', 'LIZENZ-fredoka.txt'];
+  'icons/icon-maskable-512.png', 'impressum.html', 'datenschutz.html', 'LIZENZ-three.txt', 'LIZENZ-fredoka.txt',
+  'pfeife.mp3', 'tschuff.mp3', 'LIZENZ-geraeusche.txt'];
 // Der Speicher gilt fuer die ganze Domain (alle GitHub-Pages-Projekte), daher eindeutige Namen
 const LIVE = 'zisch-und-brumm', NEXT = 'zisch-und-brumm-neu', WAIT = 3000;
 const SCOPE = self.registration.scope, HOME = new URL('./', SCOPE).href, DONE = new URL('__vollstaendig', SCOPE).href;
