@@ -35,33 +35,60 @@ function tone(freq, dur = .2, type = 'sine', vol = .2, delay = 0, endFreq) {
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + .05);
 }
-// hohe, leicht schiefe Toene plus Dampfrauschen
+// Rauschen ist die Grundlage fuer allen Dampf; einmal erzeugt, dann immer wieder benutzt
+let hissBuf = null, pipeWave = null, chuffs = 0;
+function steam(t, dur, type, freq, q, vol, out, endFreq, hold = 0) { // hold: so lange gleich laut, dann ausklingen
+  if (!hissBuf) {
+    hissBuf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const data = hissBuf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  }
+  const n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  n.buffer = hissBuf; n.loop = true; f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(freq, t); if (endFreq) f.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+  g.gain.value = .0001; g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(vol, t + .01); // von Anfang an leise, sonst knackt es
+  if (hold) g.gain.setValueAtTime(vol, t + hold);
+  g.gain.exponentialRampToValueAtTime(vol * .03, t + dur); g.gain.linearRampToValueAtTime(0, t + dur + .03);
+  n.connect(f).connect(g).connect(out); n.start(t, Math.random() * 2); n.stop(t + dur + .04);
+}
+// Dampfpfeife: drei Pfeifenrohre, die beim Anblasen hochziehen und am Ende absacken, dazu Dampf
 function whistle(delay, dur, loud = 1) {
   if (!settings.sound || !audio()) return;
-  const t = ac.currentTime + delay, out = ac.createGain();
-  out.gain.setValueAtTime(.001, t); out.gain.linearRampToValueAtTime(loud, t + .05);
-  out.gain.setValueAtTime(loud, t + dur - .08); out.gain.linearRampToValueAtTime(.001, t + dur);
+  const t = ac.currentTime + delay, end = t + dur, stop = end + .22, out = ac.createGain();
+  if (!pipeWave) pipeWave = ac.createPeriodicWave(new Float32Array(6), new Float32Array([0, 1, .3, .22, .07, .04]));
+  out.gain.value = .0001; out.gain.setValueAtTime(.0001, t); out.gain.linearRampToValueAtTime(loud, t + .07);
+  out.gain.setValueAtTime(loud, end); out.gain.exponentialRampToValueAtTime(.0001, stop);
   out.connect(ac.destination);
-  for (const [f, v] of [[880, .09], [1109, .08], [1318, .06]]) {
+  const flutter = ac.createOscillator(), depth = ac.createGain(); // der Dampfdruck schwankt leicht
+  flutter.frequency.value = 6.5; depth.gain.value = 9; flutter.connect(depth); flutter.start(t); flutter.stop(stop);
+  for (const [f, v] of [[440, .1], [556, .085], [657, .075]]) {
     const o = ac.createOscillator(), g = ac.createGain();
-    o.type = 'triangle'; o.frequency.setValueAtTime(f * .93, t); o.frequency.exponentialRampToValueAtTime(f, t + .09);
-    g.gain.value = v; o.connect(g).connect(out); o.start(t); o.stop(t + dur);
+    o.setPeriodicWave(pipeWave); depth.connect(o.detune);
+    o.frequency.setValueAtTime(f * .84, t); o.frequency.exponentialRampToValueAtTime(f, t + .13);
+    o.frequency.setValueAtTime(f, end); o.frequency.exponentialRampToValueAtTime(f * .9, stop);
+    g.gain.value = v; o.connect(g).connect(out); o.start(t); o.stop(stop);
+    steam(t, dur + .22, 'bandpass', f * 2, 14, .2, out, 0, dur); // Luft im Rohr
   }
-  const buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate), data = buf.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  const noise = ac.createBufferSource(), filter = ac.createBiquadFilter(), ng = ac.createGain();
-  noise.buffer = buf; filter.type = 'bandpass'; filter.frequency.value = 1800; filter.Q.value = 1.2; ng.gain.value = .12;
-  noise.connect(filter).connect(ng).connect(out); noise.start(t);
+  steam(t, .2, 'highpass', 2500, .5, .07 * loud, ac.destination); // Ventil auf: "tsch"
+  steam(t, dur + .45, 'bandpass', 4200, .6, .05 * loud, ac.destination, 2600, dur); // Dampf zischt mit und nach
+}
+// Auspuffschlag "tschuff": jeder vierte ist kraeftiger; bei schneller Fahrt kuerzer
+function chuff() {
+  if (!settings.sound || !audio()) return;
+  const t = ac.currentTime, dur = Math.min(.34, 1.3 / speed), vol = (chuffs++ % 4 ? .75 : 1) * (.9 + Math.random() * .2);
+  steam(t, dur, 'bandpass', 1500, .7, .22 * vol, ac.destination, 450);
+  steam(t, dur * .7, 'highpass', 3000, .5, .05 * vol, ac.destination);
+  steam(t, dur * .6, 'lowpass', 220, .7, .4 * vol, ac.destination, 90);
 }
 const sfx = {
   pop: () => tone(300, .14, 'triangle', .25, 0, 700),
   off: () => tone(500, .18, 'triangle', .2, 0, 150),
   no: () => tone(220, .2, 'sine', .15),
   horn: (echo) => { // Dampfpfeife: "tuut tuuuut", im Tunnel mit Echo
-    whistle(0, .25); whistle(.36, .8);
-    if (echo) whistle(1.4, .6, .35);
+    whistle(0, .2); whistle(.45, .85);
+    if (echo) whistle(1.65, .6, .3);
   },
-  chuff: () => tone(90 + Math.random() * 20, .09, 'square', .05),
+  chuff,
   yay: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .25, 'triangle', .2, i * .13)),
   roar: () => { tone(130, .7, 'sawtooth', .16, 0, 60); tone(98, .8, 'square', .07, .05, 45); },
   hoot: () => { tone(170, .5, 'sine', .22, 0, 260); tone(260, .7, 'sine', .18, .45, 150); },
