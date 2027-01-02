@@ -227,11 +227,13 @@ function palm(dry) {
 }
 // Haut und Frisur gehoeren zur Kleiderfarbe: so erkennt man dieselbe Figur ueberall wieder
 const LOOKS = { 0xe8443a: [0xffd2a8, 0x7a4a22, 'kurz'], 0x2f7fe0: [0xc98e62, 0x2b2320, 'locken'], 0x35a852: [0xf6c6a0, 0xf2b632, 'zoepfe'] };
-const people = new Map(); // fertige Vorlage je Farbe, wird nur kopiert
-function person(color) {
-  if (people.has(color)) return people.get(color).clone();
+const people = new Map(); // fertige Vorlage je Farbe und Haltung, wird nur kopiert
+function person(color, sits = false) { // sits: Beine angewinkelt, Haende auf den Knien
+  const id = color + (sits ? 's' : '');
+  if (people.has(id)) return people.get(id).clone();
   const [skin, hair, cut] = LOOKS[color], g = new THREE.Group(), body = new THREE.Group(), Y = 1.45;
-  for (const x of [-.14, .14]) { cyl(body, .1, .5, 0x34496b, x, .3, 0); box(body, .2, .11, .3, 0x4a3426, x, .055, .05); }
+  for (const x of [-.14, .14]) if (sits) { cyl(body, .1, .36, 0x34496b, x, .6, .26).rotation.x = Math.PI / 2; cyl(body, .1, .28, 0x34496b, x, .47, .42); box(body, .2, .11, .3, 0x4a3426, x, .31, .47); }
+  else { cyl(body, .1, .5, 0x34496b, x, .3, 0); box(body, .2, .11, .3, 0x4a3426, x, .055, .05); }
   cyl(body, .34, .62, color, 0, .82, 0, .22); ball(body, .22, color, 0, 1.11, 0); // Rumpf mit runden Schultern
   cyl(body, .09, .1, skin, 0, 1.19, 0);
   ball(body, .3, skin, 0, Y, 0);
@@ -248,11 +250,11 @@ function person(color) {
   bake(body); g.add(body);
   for (const side of [-1, 1]) { // Arme haengen an der Schulter, zum Winken
     const arm = new THREE.Group(); arm.name = 'arm'; arm.userData.side = side;
-    arm.position.set(side * .27, 1.07, 0); arm.rotation.z = side * .3;
+    arm.position.set(side * .27, 1.07, 0); arm.rotation.z = side * .3; if (sits) arm.rotation.x = -.7;
     cyl(arm, .08, .46, color, 0, -.22, 0); ball(arm, .09, skin, 0, -.5, 0);
     bake(arm); g.add(arm);
   }
-  people.set(color, g);
+  people.set(id, g);
   return g.clone();
 }
 const raiseArms = (p, happy, t) => p.traverse(o => { if (o.name === 'arm') o.rotation.z = o.userData.side * (happy ? 2.5 + Math.sin(t * 10 + o.userData.side) * .35 : .3); });
@@ -1307,6 +1309,9 @@ function wheels(body) {
     const n = cyl(body, .12, .2, 0xffd43b, x, .5, z); n.rotation.z = Math.PI / 2;
   }
 }
+const glass = new THREE.MeshLambertMaterial({ color: 0xdff4ff, transparent: true, opacity: .16, depthWrite: false });
+function pane(p, w, h, d, x, y, z) { const m = new THREE.Mesh(geo(`b${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)), glass); m.position.set(x, y, z); p.add(m); }
+const SEAT_Z = [.44, -.11, -.66], SEAT_Y = .62, SEATED = .74; // drei Baenke hintereinander, Hoehe und Groesse der Sitzenden
 function makeCar(type, color, loaded = true) { // loaded: mit Ladung (Knopfbilder zeigen immer den vollen Wagen)
   const g = new THREE.Group(), body = new THREE.Group(), cab = new THREE.Group();
   g.add(body); body.add(cab); g.userData.cab = cab; // cab wird in der Lokfuehrersicht ausgeblendet
@@ -1337,11 +1342,14 @@ function makeCar(type, color, loaded = true) { // loaded: mit Ladung (Knopfbilde
     for (const x of [-.35, .35]) ball(body, .12, 0xfff3a0, x, 1.1, 1);
   } else if (type === 'offen') {
     box(body, 1.3, .12, 1.8, color, 0, .82, 0);
-    for (const x of [-.6, .6]) box(body, .12, .5, 1.8, color, x, 1.1, 0);
-    for (const z of [-.86, .86]) box(body, 1.3, .5, .12, color, 0, 1.1, z);
-    for (const x of [-.6, .6]) for (const z of [-.86, 0, .86]) box(body, .1, .85, .1, color, x, 1.75, z);
-    box(body, 1.45, .14, 1.95, 0xf1f3f5, 0, 2.22, 0);
-    for (const z of [-.55, .55]) stud(body, 0, 2.29, z, 0xf1f3f5);
+    for (const x of [-.6, .6]) { box(body, .12, .36, 1.84, color, x, 1.02, 0); box(body, .16, .08, 1.9, 0xf1f3f5, x, 1.2, 0); }
+    for (const z of [-.86, .86]) { box(body, 1.3, .36, .12, color, 0, 1.02, z); box(body, 1.34, .08, .16, 0xf1f3f5, 0, 1.2, z); }
+    for (const x of [-.6, .6]) for (const z of [-.87, .87]) box(body, .1, 1.3, .1, color, x, 1.8, z); // nur an den Ecken Pfosten, dazwischen grosse Fenster
+    for (const x of [-.6, .6]) pane(body, .02, 1.16, 1.66, x, 1.82, 0);
+    for (const z of [-.87, .87]) pane(body, 1.12, 1.16, .02, 0, 1.82, z);
+    box(body, 1.36, .1, 1.9, color, 0, 2.43, 0); box(body, 1.3, .1, 1.98, 0xf1f3f5, 0, 2.52, 0); // hohes, schmales Dach: auch schraeg von oben sieht man die Gesichter
+    for (const z of [-.55, .55]) stud(body, 0, 2.57, z, 0xf1f3f5);
+    for (const z of SEAT_Z) box(body, 1.06, .1, .34, 0xb9793f, 0, .94, z); // Baenke
   } else if (type === 'gueter') {
     box(body, 1.3, 1.15, 1.8, color, 0, 1.33, 0);
     box(body, 1.42, .16, 1.9, 0x555f6b, 0, 1.98, 0);
@@ -1401,15 +1409,15 @@ const train = new THREE.Group(); scene.add(train);
 let cars = [];
 // Jeder Platz und jeder Bahnsteig-Platz kann rot, blau oder gruen sein: dieselbe Figur wie auf der Wiese
 const PEOPLE = [0xe8443a, 0x2f7fe0, 0x35a852];
-function anyPerson(scale) {
+function anyPerson(scale, sits) {
   const g = new THREE.Group();
-  for (const color of PEOPLE) g.add(person(color));
+  for (const color of PEOPLE) g.add(person(color, sits));
   g.scale.setScalar(scale);
   return g;
 }
 const dress = (g, c) => { g.visible = c !== undefined; g.children.forEach((p, i) => p.visible = i === c); };
 const seats = [];
-for (let i = 0; i < 12; i++) { const p = anyPerson(.65); p.visible = false; seats.push(p); }
+for (let i = 0; i < 12; i++) { const p = anyPerson(SEATED, true); p.visible = false; seats.push(p); }
 let riding = []; // wer im Zug sitzt: { c: Farbe, station: am Bahnhof eingestiegen }
 function seatRiders(n = riding.length) { seats.forEach((p, i) => dress(p, i < n ? riding[i]?.c : undefined)); riders = riding.length; showRiders(); }
 function buildTrain() {
@@ -1420,7 +1428,7 @@ function buildTrain() {
   seats.forEach((p, i) => { // Fahrgaeste sitzen nur in Personenwagen, je drei
     p.removeFromParent();
     if (i >= n * 3) return;
-    p.position.set(0, .85, .55 - Math.floor(i / n) * .55);
+    p.position.set(0, SEAT_Y, SEAT_Z[Math.floor(i / n)]);
     coaches[i % n].add(p);
   });
 }
@@ -1693,7 +1701,7 @@ function arrive() {
       g.visible = false; riding.push({ c: o.variant, station: false }); riders = riding.length;
       const seat = riders - 1;
       pause = 1.8; sfx.pop(); showRiders(); watchBoarding(o.x, o.y, 2.4);
-      walk(o.variant, new THREE.Vector3(wx(o.x), 0, wz(o.y)), .8, () => seatPos(seat), .65, 0, () => seatRiders());
+      walk(o.variant, new THREE.Vector3(wx(o.x), 0, wz(o.y)), .8, () => seatPos(seat), SEATED, 0, () => seatRiders());
       const n = ['Ein', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Sechs', 'Sieben', 'Acht', 'Neun', 'Zehn', 'Elf', 'Zwölf'][riders - 1];
       say(`Der ${['rote', 'blaue', 'grüne'][o.variant]} Fahrgast steigt ein. ${n} ${riders === 1 ? 'Fahrgast' : 'Fahrgäste'} im Zug!`);
       return;
@@ -1715,13 +1723,13 @@ function arrive() {
         out.forEach((q, i) => {
           const from = seatPos(i), slot = q.station ? stay.length + guests.indexOf(q.c) : i;
           seats[i].visible = false;
-          walk(q.c, from, .65, () => spot(slot), .85, delay, () => { if (q.station) dress(figures[Math.min(2, slot)], q.c); });
+          walk(q.c, from, SEATED, () => spot(slot), .85, delay, () => { if (q.station) dress(figures[Math.min(2, slot)], q.c); });
           delay += out.length > 6 ? .25 : .45;
         });
         if (out.length) delay += .7;
         board.forEach((c, i) => {
           const at = stay.length + i;
-          walk(c, spot(at), .85, () => seatPos(i), .65, delay, () => seatRiders(i + 1), () => dress(figures[Math.min(2, at)], undefined));
+          walk(c, spot(at), .85, () => seatPos(i), SEATED, delay, () => seatRiders(i + 1), () => dress(figures[Math.min(2, at)], undefined));
           delay += board.length > 6 ? .25 : .45;
         });
         const last = () => { seatRiders(); figures.forEach((p, i) => dress(p, after[i])); };
@@ -2999,6 +3007,7 @@ function dressTrain() { // jede Runde kommt ein anderer Zug
   const [loco, color, wagons] = [['dampf', 0, ['offen', 'holz']], ['diesel', 1, ['offen', 'gueter']], ['dampf', 2, ['offen', 'tank']], ['elok', 3, ['offen', 'container']]][show.round % 4];
   show.train.clear();
   [loco, ...wagons].forEach((type, i) => { const car = makeCar(type, COLORS[color]); car.position.set(2.2 - i * 2.75, .12, 0); car.rotation.y = Math.PI / 2; show.train.add(car); });
+  show.seats = [0, 2].map(row => { const p = anyPerson(SEATED, true); p.position.set(0, SEAT_Y, SEAT_Z[row]); p.visible = false; show.train.children[1].add(p); return p; });
   show.steam = loco === 'dampf';
 }
 const ease = u => u * u * (3 - 2 * u), clamp01 = u => Math.max(0, Math.min(1, u));
@@ -3011,7 +3020,7 @@ function playStage(dt) {
   show.folk.forEach((p, i) => {
     const leaving = i < 2, who = (show.round + i) % 3;
     const u = clamp01((t - (leaving ? IN + .3 : IN + 2) - (i % 2) * .7) / 1.5), e = ease(u);
-    const car = new THREE.Vector3(-.55 + (i % 2 - .5) * .7, .9, .4);
+    const car = new THREE.Vector3(-.55 + SEAT_Z[i % 2 * 2], .12 + SEAT_Y, 0);
     const home = leaving ? new THREE.Vector3(-3.3 + (i % 2) * 6, .34, 2.3) : new THREE.Vector3(-2 + (i % 2) * 3, .34, 2.1);
     const from = leaving ? car : home, to = leaving ? home : car;
     dress(p, who);
@@ -3023,6 +3032,8 @@ function playStage(dt) {
     p.rotation.z = walking ? Math.sin(t * 9) * .06 : -hand * lift * .04;
     p.traverse(o => { if (o.name === 'arm') { const s = o.userData.side; o.rotation.z = s * (.3 + (s === hand ? lift * (2.15 + Math.sin(w * 7) * .28) : 0)); } });
     p.visible = leaving ? u > 0 : u < 1;
+    p.scale.setScalar(THREE.MathUtils.lerp(1.05, SEATED, leaving ? 1 - e : e));
+    if (leaving ? u <= 0 : u >= 1) dress(show.seats[i % 2], who); else if (leaving) show.seats[i % 2].visible = false; // im Wagen sitzt dieselbe Figur
   });
   show.clouds.forEach((c, i) => { c.position.x += dt * (.5 + i * .12); if (c.position.x > 26) c.position.x = -26; });
   show.puff -= dt;
@@ -3834,6 +3845,7 @@ const api = window.__bahn = {
   pan: () => [pan.x, pan.z],
   cars: () => train.visible ? cars.map(c => [+c.position.x.toFixed(2), +c.position.z.toFixed(2), c.visible]) : null,
   feederAt: () => feederAt,
+  seated: () => seats.filter(p => p.visible && cars.includes(p.parent)).map(p => p.children.findIndex(q => q.visible)), // Farben der sichtbar Sitzenden
   who: () => ({ walking: walkers.length, zug: riding.map(q => q.c), bahnhof: [...waitingAt.values()] }),
   cargo: () => ({ wagons: [...zug.wagons], load: [...zug.load], visible: cars.slice(1).map(c => c.userData.cargo?.children.filter(p => p.visible).length ?? 0), flying: walkers.filter(w => w.cargo).length, delivered: Object.fromEntries(delivered) }),
   level: () => level && { n: level.n, got: { ...level.got }, won: level.won },

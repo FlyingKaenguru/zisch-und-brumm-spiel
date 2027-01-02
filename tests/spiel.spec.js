@@ -370,3 +370,30 @@ test('Größere Karte: weit weg zoomen und am Rand bauen', async ({ page }) => {
   await tippeFeld(page, 12, 10);
   expect((await zustand(page)).things).toBe(1);
 });
+
+test('Fahrgäste: wer einsteigt, sitzt im Personenwagen, bis er wieder aussteigt', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('bahn-zuege', JSON.stringify({ active: 0, trains: [{ loco: 'diesel', color: 1, wagons: ['offen', 'lore', 'offen'] }, { loco: 'dampf', color: 0, wagons: [] }] }));
+    localStorage.setItem('bahn-varianten', JSON.stringify([{ id: 'v1', world: { w: 33, slot: 'v1', // Bahnhof mit drei Leuten, zwei auf der Wiese, Bahnhof ohne Leute
+      tracks: Array.from({ length: 22 }, (_, i) => [5 + i, 14, i === 0 ? [1] : i === 21 ? [3] : [1, 3]]),
+      things: [{ x: 12, y: 13, type: 'station', variant: 0, people: 3 }, { x: 15, y: 13, type: 'person', variant: 1 }, { x: 17, y: 13, type: 'person', variant: 2 }, { x: 22, y: 13, type: 'station', variant: 0 }], water: [], roads: [] } }]));
+  });
+  await oeffne(page);
+  await page.locator('#bLoad').click();
+  await page.locator('#slots button').click();
+  const sitzen = () => page.evaluate(() => window.__bahn.seated());
+  expect(await sitzen()).toEqual([]);
+  await page.locator('#bGo').click();
+  const bis = n => page.evaluate(n => { // hoechstens 60 Sekunden Spielzeit
+    for (let i = 0; i < 150; i++) { const w = window.__bahn.who(); if (w.zug.length === n && !w.walking) return true; window.__bahn.advance(.4); }
+    return false;
+  }, n);
+  expect(await bis(3)).toBe(true);
+  expect(await sitzen()).toEqual([0, 1, 2]); // rot, blau, gruen
+  expect(await bis(5)).toBe(true);
+  expect(await sitzen()).toEqual([0, 1, 2, 1, 2]);
+  await vor(page, .5); // sie fahren mit
+  expect(await sitzen()).toHaveLength(5);
+  expect(await bis(0)).toBe(true);
+  expect(await sitzen()).toEqual([]);
+});
