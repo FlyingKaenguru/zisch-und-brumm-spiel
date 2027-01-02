@@ -1283,13 +1283,18 @@ const thing = (x, y, type, variant = 0) => ({ x, y, type, variant });
 // goal: so viele Wagenladungen muessen ins Lagerhaus; train: der Zug dieses Levels
 const LEVELS = [
   { say: 'Bring die Steine zum Lagerhaus! Bau Schienen vom Steinbruch bis dorthin.', goal: { stein: 1 }, train: { loco: 'dampf', color: 0, wagons: ['lore'] },
-    world: { w: COLS, tracks: [], things: [thing(5, 5, 'cargo', 0), thing(11, 5, 'cargo', HALL), thing(8, 4, 'house', 0), thing(7, 8, 'tree'), thing(9, 8, 'tree', 1), thing(5, 8, 'animal', 0), thing(11, 8, 'tree', 3)] } },
+    world: { w: COLS, tracks: [], things: [thing(2, 3, 'cargo', 0), thing(14, 9, 'cargo', HALL), thing(8, 3, 'house', 0), thing(9, 2, 'tree'), thing(5, 8, 'animal', 0), thing(4, 10, 'tree', 3), thing(3, 9, 'tree'), thing(12, 3, 'animal', 7), thing(13, 2, 'tree', 1), thing(10, 10, 'house', 1)] } },
   { say: 'Bring zwei Wagen Holz zum Lagerhaus! Bau eine Brücke über den Fluss.', goal: { holz: 2 }, train: { loco: 'diesel', color: 2, wagons: ['holz', 'holz'] },
-    world: { w: COLS, tracks: [], things: [thing(5, 4, 'cargo', 1), thing(11, 8, 'cargo', HALL), thing(4, 6, 'tree'), thing(6, 3, 'tree', 1), thing(5, 8, 'animal', 1), thing(11, 4, 'house', 1), thing(12, 6, 'tree', 4)],
+    world: { w: COLS, tracks: [], things: [thing(2, 9, 'cargo', 1), thing(14, 3, 'cargo', HALL), thing(3, 2, 'house', 1), thing(4, 3, 'tree', 1), thing(2, 5, 'animal', 1), thing(5, 10, 'tree'), thing(13, 9, 'tree', 4), thing(12, 10, 'tree', 3), thing(11, 2, 'house', 2), thing(11, 8, 'animal', 2)],
       water: Array.from({ length: ROWS }, (_, y) => [8, y]) } },
   { say: 'Bring Steine und Öl zum Lagerhaus! Verbinde alle drei Orte.', goal: { stein: 1, oel: 1 }, train: { loco: 'elok', color: 3, wagons: ['lore', 'tank'] },
-    world: { w: COLS, tracks: [], things: [thing(5, 4, 'cargo', 0), thing(11, 4, 'cargo', 2), thing(8, 9, 'cargo', HALL), thing(8, 5, 'house', 2), thing(8, 6, 'house', 0), thing(7, 6, 'tree'), thing(5, 7, 'farm', 1), thing(11, 8, 'animal', 7), thing(9, 3, 'tree', 1)] } },
+    world: { w: COLS, tracks: [], things: [thing(2, 2, 'cargo', 0), thing(14, 2, 'cargo', 2), thing(8, 10, 'cargo', HALL), thing(8, 5, 'house', 2), thing(7, 6, 'house', 0), thing(9, 6, 'tree'), thing(2, 9, 'farm', 1), thing(4, 10, 'field', 1), thing(14, 9, 'animal', 7), thing(12, 7, 'tree', 1), thing(4, 6, 'tree', 3)] } },
 ];
+// Die Orte der Aufgabe und ihr Fluss bleiben, alles andere darf umgebaut werden
+const isTarget = k => !!level && LEVELS[level.n].world.things.some(o => o.type === 'cargo' && key(o.x, o.y) === k);
+const isGiven = k => isTarget(k) || (!!level && (LEVELS[level.n].world.water || []).some(([x, y]) => key(x, y) === k));
+// passt ein gespeicherter Stand noch zur Aufgabe? (Orte koennen mit einem Update umziehen)
+const levelWorld = n => { const w = campaign().worlds[n], at = o => w.things.some(q => q.type === o.type && q.variant === o.variant && q.x === o.x && q.y === o.y); return w && LEVELS[n].world.things.every(o => o.type !== 'cargo' || at(o)) ? w : LEVELS[n].world; };
 let level = null; // { n, got: { Ware: Ladungen }, won } oder null im freien Spiel
 function campaign() { try { const c = JSON.parse(localStorage.getItem('bahn-kampagne')); if (Array.isArray(c?.done) && c.worlds) return c; } catch {} return { done: [], worlds: {} }; }
 function saveCampaign(c) { try { localStorage.setItem('bahn-kampagne', JSON.stringify(c)); } catch {} }
@@ -2040,19 +2045,24 @@ function overview() {
   const bar = $('build').getBoundingClientRect();
   const bottom = portrait && bar.height ? h - bar.top + 8 : 100;
   const side = !portrait && bar.width ? w - bar.left + 8 : 0;
-  const freeW = portrait ? w : w - (side || 20) - 10, freeH = portrait ? h - 84 - bottom : h - 20 - (side ? 0 : 90);
-  const needW = (portrait ? 7 : 9) * CELL + 1, needH = (portrait ? 9 : 7) * CELL * .94 + 1;
+  const freeW = portrait ? w : w - (side || 20) - 10, head = portrait ? level ? 150 : 84 : level ? 90 : 0; // oben liegen Knoepfe und in der Kampagne das Ziel
+  const freeH = portrait ? h - head - bottom : h - 20 - head - (side ? 0 : 90);
+  const [across, down] = level ? [14.5, 10.5].map(n => n * BUILD_ZOOMS[buildZoom]) : [9, 7];
+  const needW = (portrait ? down : across) * CELL + 1, needH = (portrait ? across : down) * CELL * .94 + 1;
   const tan = Math.tan(camera.fov * Math.PI / 360);
   const dist = Math.max(needH * h / freeH, needW * h / freeW) / (2 * tan);
+  if (level) { const far = Math.max(1, dist / 60); scene.fog.near = 70 * far; scene.fog.far = 190 * far; }
   const tilt = .34;
   if (portrait) { want.set(Math.sin(tilt) * dist, Math.cos(tilt) * dist, 0); camera.up.set(0, 1, 0); }
   else want.set(0, Math.cos(tilt) * dist, Math.sin(tilt) * dist);
   want.add(pan); wantLook.copy(pan);
-  const offX = portrait ? 0 : side / 2, offY = portrait ? (bottom - 84) / 2 : 0;
+  const offX = portrait ? 0 : side / 2, offY = ((portrait ? bottom : 0) - head) / 2;
   camera.setViewOffset(w, h, offX, offY, w, h);
 }
 const ZOOMS = [1, 1.5, 2.1, 2.8]; let zoom = 0; // 0 = so nah wie bisher
+const BUILD_ZOOMS = [1, .72, .5]; let buildZoom = 0; // in der Kampagne beim Bauen: 0 = ganze Karte
 function setZoom(step) {
+  if (level && mode === 'build') { const next = THREE.MathUtils.clamp(buildZoom - step, 0, BUILD_ZOOMS.length - 1); if (next !== buildZoom) { buildZoom = next; sfx.pop(); } return; }
   const next = THREE.MathUtils.clamp(zoom + step, 0, ZOOMS.length - 1);
   if (next === zoom) return;
   zoom = next; sfx.pop();
@@ -2086,8 +2096,9 @@ function updateCamera(dt) {
   if (!mayRoam()) free = false;
   followButton();
   const outside = mode === 'drive' && camMode !== 0 && !shunt, k = outside ? ZOOMS[zoom] : 1;
-  $('zoom').classList.toggle('hidden', !outside);
-  $('bIn').disabled = zoom === 0; $('bOut').disabled = zoom === ZOOMS.length - 1;
+  const plan = !!level && mode === 'build'; // ganze Aufgabe im Blick, naeher heran per Lupe
+  $('zoom').classList.toggle('hidden', !outside && !plan); $('zoom').classList.toggle('plan', plan);
+  $('bIn').disabled = plan ? buildZoom === BUILD_ZOOMS.length - 1 : zoom === 0; $('bOut').disabled = plan ? buildZoom === 0 : zoom === ZOOMS.length - 1;
   scene.fog.near = 70 * k; scene.fog.far = 190 * k;
   if (shunt) {
     camera.clearViewOffset(); if (camera.fov !== 45) { camera.fov = 45; camera.updateProjectionMatrix(); }
@@ -2416,7 +2427,7 @@ const worldJson = () => JSON.stringify({ ...snapshot(), slot: 0 });
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(persist, 400); }
 function persist() {
   clearTimeout(saveTimer);
-  if (level && mode !== 'start' && !level.won) { const c = campaign(); c.worlds[level.n] = snapshot(); return saveCampaign(c); } // angefangene Strecke bleibt liegen
+  if (level && mode !== 'start') { const c = campaign(); c.worlds[level.n] = snapshot(); return saveCampaign(c); } // Gebautes bleibt auch nach dem Schaffen
   if (mode === 'start' || !slot) return;
   const now = worldJson(); if (now === base) return;
   const id = slot.startsWith('v') ? slot : 'v' + Date.now(), list = variants().filter(v => v.id !== id); // zuletzt Benutzte steht hinten
@@ -2595,21 +2606,20 @@ function showLevels() {
   const { done } = campaign();
   $('levelList').replaceChildren(...LEVELS.map((l, n) => {
     const b = document.createElement('button'), row = document.createElement('div'); b.dataset.level = n; b.setAttribute('aria-label', `Aufgabe ${n + 1}. ${l.say}`);
-    row.append(...goalRow(n)); b.append(thumb(l.world), row);
-    if (done.includes(n)) b.append(Object.assign(document.createElement('i'), { textContent: '⭐' }));
+    row.append(...goalRow(n, done.includes(n) ? l.goal : {})); b.append(thumb(l.world, 3), row); // Geschafftes mit Haken
     b.onclick = () => { sfx.pop(); startLevel(n); };
     return b;
   }));
   $('levels').classList.remove('hidden');
 }
-function startLevel(n) {
+function startLevel(n, fresh) { // fresh: nochmal ganz von vorn
   ['levels', 'win', 'start'].forEach(i => $(i).classList.add('hidden')); $('top').classList.remove('hidden');
   persist(); slot = null; level = { n, got: {}, won: false };
   zug = clean(LEVELS[n].train); // der eigene Zug wartet solange
   depot.visible = false; document.body.classList.add('level');
-  laid = null; load(campaign().worlds[n] || LEVELS[n].world);
+  laid = null; load(fresh ? LEVELS[n].world : levelWorld(n));
   redrawAll(); buildTrain(); resetRiders(); lastPlaced = null; auto = null;
-  mode = 'start'; startBuild(); pan.set(0, 0, 0); selectTool('track'); drawGoal(); say(LEVELS[n].say);
+  mode = 'start'; startBuild(); pan.set(0, 0, 0); buildZoom = 0; save(); selectTool('track'); drawGoal(); say(LEVELS[n].say);
 }
 function leaveLevel() {
   $('win').classList.add('hidden'); if (!level) return;
@@ -2622,14 +2632,14 @@ function levelStep(good) { // eine Wagenladung ist im Lagerhaus angekommen
   const { goal } = LEVELS[level.n];
   if (Object.keys(goal).some(w => (level.got[w] || 0) < goal[w])) return;
   level.won = true;
-  const c = campaign(); if (!c.done.includes(level.n)) c.done.push(level.n); delete c.worlds[level.n]; saveCampaign(c); // beim naechsten Mal wieder von vorn
+  const c = campaign(); if (!c.done.includes(level.n)) c.done.push(level.n); saveCampaign(c);
   setRunning(false); sfx.yay(); say('Geschafft! Toll gemacht, Lokführer!');
-  $('winStars').replaceChildren(...LEVELS.map((_, i) => Object.assign(document.createElement('span'), { textContent: '⭐', className: c.done.includes(i) ? '' : 'open' })));
+  $('winGoods').replaceChildren(...goalRow(level.n, goal));
   $('winNext').classList.toggle('hidden', level.n === LEVELS.length - 1);
   $('win').classList.remove('hidden');
 }
 $('winNext').onclick = () => { sfx.pop(); startLevel(level.n + 1); };
-$('winAgain').onclick = () => { sfx.pop(); startLevel(level.n); };
+$('winAgain').onclick = () => { sfx.pop(); startLevel(level.n, true); };
 $('winList').onclick = () => { sfx.pop(); showStart(); showLevels(); };
 $('levelHome').onclick = () => { sfx.pop(); $('levels').classList.add('hidden'); };
 function placeHand() { $('hand').textContent = '👆'; $('hand').style.left = innerWidth / 2 - 20 + 'px'; $('hand').style.top = innerHeight * .46 + 'px'; }
@@ -2773,13 +2783,13 @@ $('pClose').onclick = () => $('parents').classList.add('hidden');
 let sponge = false, doomed = null;
 function variants() { try { return JSON.parse(localStorage.getItem('bahn-varianten')) || []; } catch { return []; } }
 function writeVariants(list) { try { localStorage.setItem('bahn-varianten', JSON.stringify(list)); return true; } catch { return false; } }
-function thumb(world) { // kleines Bild der Bahn, damit man sie ohne Lesen wiederfindet
+function thumb(world, pad = 1) { // kleines Bild der Bahn, damit man sie ohne Lesen wiederfindet
   const c = document.createElement('canvas'); c.width = 180; c.height = 140;
   const x = c.getContext('2d'), shift = world.w ? 0 : 1;
   const wat = world.water || [], way = world.roads || [];
   const xs = [...way.map(w => w[0]), ...wat.map(w => w[0]), ...world.tracks.map(t => t[0]), ...world.things.map(o => o.x)].map(n => n + shift * OX);
   const ys = [...way.map(w => w[1]), ...wat.map(w => w[1]), ...world.tracks.map(t => t[1]), ...world.things.map(o => o.y)].map(n => n + shift * OY);
-  const cols = Math.max(9, Math.max(...xs) - Math.min(...xs) + 1), rows = Math.max(7, Math.max(...ys) - Math.min(...ys) + 1);
+  const cols = Math.max(9, Math.max(...xs) - Math.min(...xs) + pad), rows = Math.max(7, Math.max(...ys) - Math.min(...ys) + pad);
   const u = Math.min(180 / cols, 140 / rows);
   const mx = (Math.max(...xs) + Math.min(...xs) + 1) / 2 - shift * OX, my = (Math.max(...ys) + Math.min(...ys) + 1) / 2 - shift * OY;
   const mid = n => (n - mx) * u + u / 2 + 90, midY = n => (n - my) * u + u / 2 + 70;
@@ -3613,8 +3623,10 @@ const wiped = new Set();
 function apply(c, dragging) {
   const k = key(c.x, c.y), o = things.get(k), t = tracks.get(k);
   $('hand').classList.add('hidden');
-  if (level && tool === 'erase' && !t) { if (!dragging && (o || water.has(k))) { nope(c); say('Das bleibt stehen. Du kannst nur Schienen wegwischen.'); } return; }
-  if (isGate(c) && tool !== 'erase' && tool !== 'track') { if (!dragging) { nope(c); say('Hier geht es zur Drehscheibe.'); } return; }
+  if (isGiven(k) && !t && (tool === 'erase' || (tool === 'cargo' && isTarget(k)))) { // Gleis und Steg auf dem Fluss duerfen weg
+    if (tool !== 'erase' || !o || isTarget(k)) { if (!dragging) { nope(c); say('Das gehört zur Aufgabe und bleibt stehen.'); } return; }
+  }
+  if (!level && isGate(c) && tool !== 'erase' && tool !== 'track') { if (!dragging) { nope(c); say('Hier geht es zur Drehscheibe.'); } return; }
   if (tool === 'erase') {
     if (!dragging) wiped.clear();
     if (wiped.has(k)) return; // ein wackliger Finger wischt nicht zweimal dasselbe Feld

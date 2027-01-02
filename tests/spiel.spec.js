@@ -254,9 +254,9 @@ const bisGeschafft = page => page.evaluate(() => { // hoechstens 80 Sekunden Spi
   return window.__bahn.level();
 });
 const STRECKEN = [
-  [[5, 6], [11, 6]],
-  [[5, 5], [7, 5], [9, 5], [9, 7], [11, 7]],
-  [[5, 5], [7, 5], [7, 4], [10, 4], [10, 8], [8, 8]],
+  [[2, 4], [12, 4], [12, 8], [14, 8]],
+  [[2, 8], [6, 8], [6, 6], [10, 6], [10, 4], [14, 4]],
+  [[2, 3], [14, 3], [14, 5], [11, 5], [11, 9], [8, 9]],
 ];
 const ZIELE = [{ stein: 1 }, { holz: 2 }, { stein: 1, oel: 1 }];
 
@@ -270,7 +270,9 @@ for (const n of [0, 1, 2]) test(`Kampagne: Aufgabe ${n + 1} lässt sich lösen`,
   await expect(page.locator('#win')).toBeVisible();
   await expect(page.locator('#winNext')).toBeVisible({ visible: n < 2 });
   await page.locator('#winList').click();
-  await expect(page.locator(`#levelList [data-level="${n}"] i`)).toHaveText('⭐');
+  await expect(page.locator(`#levelList [data-level="${n}"] .ok`)).toHaveCount(Object.values(ZIELE[n]).reduce((a, b) => a + b)); // Haken statt Sterne
+  await page.locator(`#levelList [data-level="${n}"]`).click(); // das Gebaute ist noch da
+  expect((await zustand(page)).tracks).toBeGreaterThan(10);
 });
 
 test('Kampagne: Orte bleiben stehen, angefangene Strecke bleibt, freies Spiel ist unberührt', async ({ page }) => {
@@ -281,11 +283,11 @@ test('Kampagne: Orte bleiben stehen, angefangene Strecke bleibt, freies Spiel is
   await oeffneAufgabe(page, 0);
   const { things } = await zustand(page);
   await werkzeug(page, 'erase');
-  await tippe(page, 5, 5); // der Steinbruch
+  await tippe(page, 2, 3); // der Steinbruch
   expect((await zustand(page)).things).toBe(things);
 
   await werkzeug(page, 'track');
-  await lege(page, [5, 6], [8, 6]);
+  await lege(page, [2, 4], [5, 4]);
   await werkzeug(page, 'go'); // das Lagerhaus hat noch kein Gleis
   expect(await zustand(page)).toMatchObject({ mode: 'build', tracks: 4 });
 
@@ -297,4 +299,29 @@ test('Kampagne: Orte bleiben stehen, angefangene Strecke bleibt, freies Spiel is
   expect(await gespeichert(page)).toEqual([]); // keine eigene Bahn angelegt
   await oeffneAufgabe(page, 0);
   expect(await zustand(page)).toMatchObject({ tracks: 4 });
+});
+
+test('Kampagne: alle Bauteile sind da, nur die Orte der Aufgabe und der Fluss bleiben', async ({ page }) => {
+  await oeffne(page);
+  await oeffneAufgabe(page, 1);
+  await expect(page.locator('#parts button:visible')).toHaveCount(16);
+  const vorher = await zustand(page);
+  await werkzeug(page, 'house');
+  await page.locator('#picks [data-sort="0"]').click();
+  await tippe(page, 5, 5);
+  await werkzeug(page, 'cargo');
+  await page.locator('#picks [data-sort="0"]').click();
+  await tippe(page, 2, 9); // der Wald wird kein Steinbruch
+  expect((await zustand(page)).things).toBe(vorher.things + 1);
+
+  await werkzeug(page, 'erase');
+  for (const [x, y] of [[2, 9], [14, 3], [8, 6]]) await tippe(page, x, y); // Wald, Lagerhaus, Fluss
+  expect((await zustand(page)).things).toBe(vorher.things + 1);
+  await tippe(page, 3, 2); // ein Haus der Karte darf weg
+  expect((await zustand(page)).things).toBe(vorher.things);
+  const welt = () => page.evaluate(() => JSON.parse(localStorage.getItem('bahn-kampagne'))?.worlds[1]);
+  await expect.poll(async () => (await welt())?.things.length).toBe(vorher.things);
+  const { things, water } = await welt();
+  expect(things.find(o => o.x === 2 && o.y === 9)).toMatchObject({ type: 'cargo', variant: 1 });
+  expect(water).toHaveLength(13);
 });
