@@ -2782,6 +2782,18 @@ hold($('bGear'), () => $('parents').classList.remove('hidden'));
   };
   for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, shape);
 }
+// Installieren: Chrome und Edge fragen direkt nach (siehe beforeinstallprompt in index.html), iPhone und iPad koennen das nur ueber das Teilen-Menue
+{
+  const button = $('bInstall'), apple = 'standalone' in navigator && navigator.maxTouchPoints > 1;
+  if (apple && !navigator.standalone) button.classList.remove('hidden');
+  button.onclick = async () => {
+    sfx.pop();
+    const ask = window.installFrage; window.installFrage = null; // jede Frage laesst sich nur einmal stellen
+    if (ask) { await ask.prompt(); if ((await ask.userChoice).outcome === 'accepted') button.classList.add('hidden'); }
+    else toast(apple ? 'Tippe im Browser auf „Teilen“ und dann auf „Zum Home-Bildschirm“.' : 'Öffne das Menü des Browsers (drei Punkte) und wähle „App installieren“.');
+  };
+  addEventListener('appinstalled', () => button.classList.add('hidden'));
+}
 hold($('bWake'), () => { playedSec = 0; $('sleep').classList.add('hidden'); });
 $('pSound').onclick = () => { settings.sound = !settings.sound; saveSettings(); };
 $('pVoice').onclick = () => { settings.voice = !settings.voice; saveSettings(); };
