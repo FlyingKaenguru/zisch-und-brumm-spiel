@@ -2215,7 +2215,6 @@ function traffic(dt) {
 function snapshot() {
   return { w: COLS, slot, tracks: [...tracks.values()].map(t => [t.x, t.y, [...t.links], ...(t.cross !== undefined ? [0, t.br || 0, 0, t.cross] : t.br || t.flip ? [t.sw ? { ...t.sw } : 0, t.br || 0, ...(t.flip ? [1] : [])] : t.sw ? [{ ...t.sw }] : [])]), things: [...things.values()], water: [...water].map(k => k.split(',').map(Number)), roads: [...roads].map(k => k.split(',').map(Number)) };
 }
-const SLOTS = ['oval', 'square', 'snake', 'empty'];
 const store = id => 'bahn-' + id;
 // Alles speichert sich selbst. Ein Eintrag entsteht erst, wenn an einer Bahn etwas veraendert wurde.
 let base = '', saveTimer = 0, undos = [];
@@ -2503,7 +2502,11 @@ hold($('bWake'), () => { playedSec = 0; $('sleep').classList.add('hidden'); });
 $('pSound').onclick = () => { settings.sound = !settings.sound; saveSettings(); };
 $('pVoice').onclick = () => { settings.voice = !settings.voice; saveSettings(); };
 $('pTime').onclick = () => { settings.minutes = TIMES[(TIMES.indexOf(settings.minutes) + 1) % 4]; playedSec = 0; saveSettings(); };
-hold($('pClear'), () => { try { SLOTS.forEach(id => localStorage.removeItem(store(id))); localStorage.removeItem('bahn-varianten'); } catch {} slot = null; $('parents').classList.add('hidden'); tracks = new Map(); things = new Map(); water = new Set(); redrawAll(); showStart(); });
+hold($('pClear'), () => { // loescht alle Spieldaten (Bahnen, Zuege, Einstellungen); Fremdes auf derselben Adresse bleibt
+  clearTimeout(saveTimer); slot = null; // sonst sichert persist() die offene Bahn beim Verlassen der Seite wieder
+  try { Object.keys(localStorage).filter(k => k.startsWith(store(''))).forEach(k => localStorage.removeItem(k)); } catch {}
+  location.reload(); // frischer Start, auch Zug und Einstellungen im Arbeitsspeicher sind dann zurueckgesetzt
+});
 $('pClose').onclick = () => $('parents').classList.add('hidden');
 
 /* ---------- Gespeicherte Bahnen ---------- */
