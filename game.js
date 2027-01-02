@@ -35,61 +35,33 @@ function tone(freq, dur = .2, type = 'sine', vol = .2, delay = 0, endFreq) {
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + .05);
 }
-// hohe, leicht schiefe Toene plus Dampfrauschen
-function whistle(delay, dur, loud = 1) {
-  if (!settings.sound || !audio()) return;
-  const t = ac.currentTime + delay, out = ac.createGain();
-  out.gain.setValueAtTime(.001, t); out.gain.linearRampToValueAtTime(loud, t + .05);
-  out.gain.setValueAtTime(loud, t + dur - .08); out.gain.linearRampToValueAtTime(.001, t + dur);
-  out.connect(ac.destination);
-  for (const [f, v] of [[880, .09], [1109, .08], [1318, .06]]) {
-    const o = ac.createOscillator(), g = ac.createGain();
-    o.type = 'triangle'; o.frequency.setValueAtTime(f * .93, t); o.frequency.exponentialRampToValueAtTime(f, t + .09);
-    g.gain.value = v; o.connect(g).connect(out); o.start(t); o.stop(t + dur);
-  }
-  const buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate), data = buf.getChannelData(0);
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  const noise = ac.createBufferSource(), filter = ac.createBiquadFilter(), ng = ac.createGain();
-  noise.buffer = buf; filter.type = 'bandpass'; filter.frequency.value = 1800; filter.Q.value = 1.2; ng.gain.value = .12;
-  noise.connect(filter).connect(ng).connect(out); noise.start(t);
+// Echte Dampflok-Aufnahmen; gleich beim Start entpackt, damit der erste Pfiff sofort kommt
+const takes = {};
+for (const name of ['pfeife', 'tschuff']) (async () => {
+  const C = window.OfflineAudioContext || window.webkitOfflineAudioContext, data = await (await fetch(`./${name}.mp3`)).arrayBuffer();
+  new C(1, 1, 44100).decodeAudioData(data, b => takes[name] = b, () => {});
+})().catch(() => {});
+// Stueck einer Aufnahme: ab "from" Sekunden, "dur" lang, weich ein- und ausgeblendet; cut daempft das Scharfe
+function play(name, { delay = 0, from = 0, dur, rate = 1, vol = 1, cut = 6000, fade = .12 }) {
+  if (!settings.sound || !audio() || !takes[name]) return;
+  const t = ac.currentTime + delay, n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  n.buffer = takes[name]; n.playbackRate.value = rate; f.type = 'lowpass'; f.Q.value = .5; f.frequency.value = cut;
+  g.gain.value = 0; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .02); // von Anfang an leise, sonst knackt es
+  g.gain.setValueAtTime(vol, t + dur - fade); g.gain.linearRampToValueAtTime(0, t + dur);
+  n.connect(f).connect(g).connect(ac.destination); n.start(t, from); n.stop(t + dur + .02);
 }
-// Dampf ist dunkles Rauschen (tiefe Anteile ueberwiegen), ein kurzer Nachhall macht daraus "draussen"
-let hissBuf = null, yard = null, chuffs = 0;
-function steamOut() {
-  if (yard) return yard;
-  const rate = ac.sampleRate, echo = ac.createBuffer(1, Math.ceil(rate * .9), rate), e = echo.getChannelData(0);
-  hissBuf = ac.createBuffer(1, rate * 2, rate);
-  const d = hissBuf.getChannelData(0);
-  for (let i = 0, slow = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; slow = slow * .96 + w * .04; d[i] = slow * 3.5 + w * .12; }
-  for (let i = 0, slow = 0; i < e.length; i++) { slow = slow * .8 + (Math.random() * 2 - 1) * .2; e[i] = slow * Math.exp(-i / rate * 6); }
-  yard = ac.createGain();
-  const hall = ac.createConvolver(), wet = ac.createGain();
-  hall.buffer = echo; wet.gain.value = .35;
-  yard.connect(ac.destination); yard.connect(hall).connect(wet).connect(ac.destination);
-  return yard;
-}
-function steam(t, attack, hold, fade, vol, freq, endFreq = freq) {
-  const out = steamOut(), n = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(), end = t + attack + hold + fade;
-  n.buffer = hissBuf; n.loop = true; f.type = 'lowpass'; f.Q.value = .3;
-  f.frequency.setValueAtTime(freq, t); f.frequency.exponentialRampToValueAtTime(endFreq, end);
-  g.gain.value = 0; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack); // von Anfang an leise, sonst knackt es
-  g.gain.setValueAtTime(vol, t + attack + hold);
-  g.gain.exponentialRampToValueAtTime(vol * .02, end); g.gain.linearRampToValueAtTime(0, end + .03);
-  n.connect(f).connect(g).connect(out); n.start(t, Math.random() * 2); n.stop(end + .05);
-}
-// Auspuffschlag "tschuff": jeder vierte ist kraeftiger; bei schneller Fahrt kuerzer
+// Auspuffschlag "tschuff" einer kleinen Lok: etwas hoeher und gedaempft, jeder vierte ist kraeftiger
+let chuffs = 0;
 function chuff() {
-  if (!settings.sound || !audio()) return;
-  const t = ac.currentTime, dur = Math.min(.3, 1.1 / speed), vol = (chuffs++ % 4 ? .75 : 1) * (.9 + Math.random() * .2);
-  steam(t, .025, dur * .15, dur, .42 * vol, 1500, 350);
+  play('tschuff', { dur: Math.min(.42, 1.9 / speed), rate: 1.2 + Math.random() * .06, vol: chuffs++ % 4 ? .24 : .32, cut: 2200, fade: .15 });
 }
 const sfx = {
   pop: () => tone(300, .14, 'triangle', .25, 0, 700),
   off: () => tone(500, .18, 'triangle', .2, 0, 150),
   no: () => tone(220, .2, 'sine', .15),
   horn: (echo) => { // Dampfpfeife: "tuut tuuuut", im Tunnel mit Echo
-    whistle(0, .25); whistle(.36, .8);
-    if (echo) whistle(1.4, .6, .35);
+    play('pfeife', { from: .35, dur: .32, rate: 1.1, vol: .42 }); play('pfeife', { delay: .42, from: .5, dur: 1.15, rate: 1.1, vol: .42, fade: .3 });
+    if (echo) play('pfeife', { delay: 1.6, from: .6, dur: .9, rate: 1.1, vol: .14, cut: 1500, fade: .4 });
   },
   chuff,
   yay: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, .25, 'triangle', .2, i * .13)),
