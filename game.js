@@ -3526,7 +3526,7 @@ const api = window.__bahn = {
   station: () => [...objMap].filter(([k]) => things.get(k)?.type === 'station').map(([k, g]) => [things.get(k).people || 0, g.userData.model.userData.people.filter(p => p.visible).length]),
   herd: () => [...herd].map(([k, a]) => [k, a.v, +a.x.toFixed(1), +a.z.toFixed(1), a.doing, !!pen(things.get(k))]),
   balloons: () => [...flyers.values()].map(f => [f.pos.x, f.pos.z, f.pos.y, f.phase, !!f.visit]),
-  cars: () => cabs.map(c => [c.x, c.z]),
+  cabs: () => cabs.map(c => [c.x, c.z]),
   gates: () => [...gates.values()].map(c => [c.p.x, c.p.z, c.closed, +c.open.toFixed(2)]),
   wagons: () => cars.map(c => [c.position.x, c.position.z]),
   boats: () => boats.map(b => [+b.x?.toFixed(1), +b.z?.toFixed(1), b.body.size]),
