@@ -2787,11 +2787,15 @@ hold($('bGear'), () => $('parents').classList.remove('hidden'));
 {
   const button = $('bInstall'), apple = 'standalone' in navigator && navigator.maxTouchPoints > 1;
   if (apple && !navigator.standalone) button.classList.remove('hidden');
-  button.onclick = async () => {
-    sfx.pop();
+  const close = () => $('install').classList.add('hidden');
+  // Kinder sollen das nicht allein entscheiden: erst der Hinweis, dann die Frage des Browsers
+  button.onclick = () => { sfx.pop(); $('iHelp').classList.add('hidden'); $('iGo').classList.remove('hidden'); $('install').classList.remove('hidden'); say('Möchtest du das Spiel installieren? Frag deine Eltern!'); };
+  $('iClose').onclick = () => { sfx.pop(); close(); };
+  $('iGo').onclick = async () => {
     const ask = window.installFrage; window.installFrage = null; // jede Frage laesst sich nur einmal stellen
-    if (ask) { await ask.prompt(); if ((await ask.userChoice).outcome === 'accepted') button.classList.add('hidden'); }
-    else toast(apple ? 'Tippe im Browser auf „Teilen“ und dann auf „Zum Home-Bildschirm“.' : 'Öffne das Menü des Browsers (drei Punkte) und wähle „App installieren“.');
+    if (ask) { await ask.prompt(); if ((await ask.userChoice).outcome === 'accepted') button.classList.add('hidden'); close(); return; }
+    $('iHelp').textContent = apple ? 'Tippe im Browser auf „Teilen“ und dann auf „Zum Home-Bildschirm“.' : 'Öffne das Menü des Browsers (drei Punkte) und wähle „App installieren“.';
+    $('iHelp').classList.remove('hidden'); $('iGo').classList.add('hidden');
   };
   addEventListener('appinstalled', () => button.classList.add('hidden'));
 }
