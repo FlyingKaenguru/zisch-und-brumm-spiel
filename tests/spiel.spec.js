@@ -1,0 +1,162 @@
+const { test: basis, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
+
+const WURZEL = path.join(__dirname, '..');
+const SPIEL = 'http://spiel.test/';
+
+// Das Spiel kommt direkt von der Platte, ein Webserver ist nicht noetig.
+// Jeder Fehler im Spiel und jede fehlende Datei laesst den Test scheitern.
+const test = basis.extend({
+  page: async ({ page }, use) => {
+    const fehler = [];
+    page.on('pageerror', e => fehler.push(e.message));
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      const datei = path.join(WURZEL, url.pathname === '/' ? 'index.html' : url.pathname);
+      if (url.origin + '/' === SPIEL && fs.existsSync(datei)) return route.fulfill({ path: datei });
+      if (url.pathname !== '/favicon.ico') fehler.push('Nicht gefunden: ' + url);
+      return route.fulfill({ status: 404 });
+    });
+    await use(page);
+    expect(fehler).toEqual([]);
+  },
+});
+
+// angehalten: die Uhr des Spiels laeuft nur ueber vor(), damit Fahrten immer gleich ablaufen
+async function oeffne(page, { angehalten = true } = {}) {
+  if (angehalten) await page.addInitScript(() => { window.requestAnimationFrame = () => 0; });
+  await page.goto(SPIEL);
+  await page.waitForFunction(() => window.__bahn);
+}
+const zustand = page => page.evaluate(() => window.__bahn.state());
+const ei = page => page.evaluate(() => window.__bahn.egg());
+const vor = (page, sekunden) => page.evaluate(sek => window.__bahn.advance(sek), sekunden);
+const gespeichert = page => page.evaluate(() => JSON.parse(localStorage.getItem('bahn-varianten')) || []);
+
+async function tippe(page, x, y) {
+  const [px, py] = await page.evaluate(([x, y]) => window.__bahn.screenOf(x, y), [x, y]);
+  await page.mouse.click(px, py);
+}
+async function werkzeug(page, name) {
+  await page.locator(`#build button[data-tool=${name}]`).click();
+}
+// Gerades Gleis von links nach rechts in der Mitte der Wiese
+async function baueGleis(page, von = 5, bis = 10) {
+  await page.locator('#cards [data-preset=empty]').click();
+  await vor(page, .1); // Kamera auf die Wiese richten
+  await werkzeug(page, 'track');
+  for (let x = von; x <= bis; x++) await tippe(page, x, 6);
+}
+
+test('Bauen: Gleise und Haus setzen, zurücknehmen und wegwischen', async ({ page }) => {
+  await oeffne(page);
+  await baueGleis(page);
+  expect(await zustand(page)).toMatchObject({ mode: 'build', tracks: 6, things: 0 });
+
+  await werkzeug(page, 'house');
+  await page.locator('#picks [data-sort="1"]').click();
+  await tippe(page, 7, 5);
+  expect(await zustand(page)).toMatchObject({ tracks: 6, things: 1 });
+
+  await tippe(page, 8, 6); // auf ein Gleis passt kein Haus
+  expect(await zustand(page)).toMatchObject({ tracks: 6, things: 1 });
+
+  await page.locator('#bUndo').click();
+  expect(await zustand(page)).toMatchObject({ tracks: 6, things: 0 });
+
+  await werkzeug(page, 'erase');
+  await tippe(page, 10, 6);
+  expect(await zustand(page)).toMatchObject({ tracks: 5, things: 0 });
+});
+
+test('Fahren: vorwärts, anhalten und rückwärts', async ({ page }) => {
+  await oeffne(page);
+  await page.locator('#cards [data-preset=oval]').click();
+  const start = await zustand(page);
+  expect(start).toMatchObject({ mode: 'drive', running: false });
+
+  await page.locator('#bGo').click();
+  await vor(page, 1);
+  const gefahren = await zustand(page);
+  expect(gefahren).toMatchObject({ running: true, dir: 1 });
+  expect(gefahren.loco).not.toEqual(start.loco);
+
+  await page.locator('#bGo').click();
+  await vor(page, 1);
+  const gehalten = await zustand(page);
+  expect(gehalten.running).toBe(false);
+  expect(gehalten.loco).toEqual(gefahren.loco);
+
+  await page.locator('#bBack').click();
+  await vor(page, .5);
+  const zurueck = await zustand(page);
+  expect(zurueck).toMatchObject({ running: true, dir: -1 });
+  expect(zurueck.loco).not.toEqual(gehalten.loco);
+});
+
+test('Fahren: der Zug fährt auch mit der echten Uhr von selbst', async ({ page }) => {
+  await oeffne(page, { angehalten: false });
+  await page.locator('#cards [data-preset=oval]').click();
+  const { loco } = await zustand(page);
+  await page.locator('#bGo').click();
+  await expect.poll(async () => (await zustand(page)).loco).not.toEqual(loco);
+});
+
+test('Testschnittstelle: Zug und Autos sind getrennt abfragbar', async ({ page }) => {
+  await oeffne(page);
+  await page.locator('#cards [data-preset=oval]').click();
+  await vor(page, .1);
+  const { cars, cabs, loco } = await page.evaluate(() => ({ cars: window.__bahn.cars(), cabs: window.__bahn.cabs(), loco: window.__bahn.state().loco }));
+  expect(cars).toHaveLength(3); // Lok und zwei Wagen
+  expect(cars[0].slice(0, 2)).toEqual(loco);
+  expect(cabs).toEqual([]); // ohne Strasse keine Autos
+});
+
+test('Speichern: die gebaute Bahn ist nach dem Neuladen noch da', async ({ page }) => {
+  await oeffne(page);
+  await expect(page.locator('#bLoad')).toBeHidden();
+  await baueGleis(page);
+  await werkzeug(page, 'farm');
+  await page.locator('#picks [data-sort="0"]').click();
+  await tippe(page, 7, 4);
+  await expect.poll(async () => (await gespeichert(page))[0]?.world.things.length).toBe(1); // speichert von selbst
+
+  await page.reload();
+  await page.waitForFunction(() => window.__bahn);
+  await page.locator('#bLoad').click();
+  await expect(page.locator('#slots button')).toHaveCount(1);
+  await page.locator('#slots button').click();
+  expect(await zustand(page)).toMatchObject({ mode: 'drive', tracks: 6, things: 1 });
+});
+
+test('Osterei: der Zug kracht in den Bauernhof und setzt zurück', async ({ page }) => {
+  await oeffne(page);
+  await baueGleis(page);
+  await werkzeug(page, 'farm');
+  await page.locator('#picks [data-sort="0"]').click();
+  await tippe(page, 11, 6); // direkt hinter dem Prellbock
+  await werkzeug(page, 'go');
+  await page.locator('#bGo').click();
+
+  const verlauf = await page.evaluate(() => {
+    const phasen = [];
+    let truemmer = 0;
+    for (let i = 0; i < 100; i++) { // hoechstens 40 Sekunden Spielzeit; jeder Schritt zeichnet ein Bild
+      window.__bahn.advance(.4);
+      const e = window.__bahn.egg();
+      truemmer = Math.max(truemmer, e.debris);
+      if (e.phase !== phasen.at(-1)) phasen.push(e.phase);
+      if (e.n && !e.phase) break;
+    }
+    return { phasen, truemmer };
+  });
+  expect(verlauf.phasen.filter(Boolean)).toEqual(['in', 'stay', 'out']);
+  expect(verlauf.truemmer).toBe(33); // 9 Huehner und 24 Nuggets
+  expect(await ei(page)).toMatchObject({ n: 1 });
+  expect(await zustand(page)).toMatchObject({ running: true, things: 1, tracks: 6 }); // der Hof bleibt ganz
+
+  const vorher = (await zustand(page)).loco;
+  await vor(page, .5);
+  expect((await zustand(page)).loco).not.toEqual(vorher); // er faehrt weiter, weg vom Hof
+});
