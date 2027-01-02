@@ -8,6 +8,10 @@
 </head>
 <body>
 <p><a class="z" href="./">◀ Zurück zum Spiel</a></p>
+<script>
+// Aus dem Spiel gekommen: wirklich zurueck, sonst laege diese Seite danach hinter dem Startbild und die Zurueck-Taste fuehrte wieder hierher
+document.querySelector('a.z').onclick = e => { if (document.referrer.split(/[?#]/)[0] === new URL('./', location).href && history.length > 1) { e.preventDefault(); history.back(); } };
+</script>
 <h1>Datenschutzerklärung</h1>
 <h2>Verantwortliche</h2>
 <p>Sarah Mai<br>Schönblick 4<br>71263 Weil der Stadt<br>Deutschland</p>

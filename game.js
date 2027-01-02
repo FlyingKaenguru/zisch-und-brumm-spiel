@@ -2700,7 +2700,8 @@ function startDrive() {
   const g = $('bGo').getBoundingClientRect(), hand = $('hand');
   hand.style.left = g.left + g.width / 2 - 16 + 'px'; hand.style.top = g.top - 50 + 'px'; hand.textContent = '👇'; hand.classList.remove('hidden');
 }
-$('bHome').onclick = () => { sfx.pop(); persist(); slot = null; showStart(); }; // X: zurueck zum Start, gespeichert ist schon
+function goHome() { sfx.pop(); persist(); slot = null; showStart(); } // zurueck zum Start, gespeichert ist schon
+$('bHome').onclick = goHome;
 $('bUndo').onclick = () => { audio(); undo(); };
 $('bBuild').onclick = () => { sfx.pop(); startBuild(); say('Bauen!'); };
 $('bGo').onclick = () => drive(1);
@@ -3595,6 +3596,11 @@ function shuntStep(dt) {
   } else placeTrain();
   snapCam = false; setRunning(true); drawFleetBar();
 }
+function stopShunt() { // Zugwechsel abbrechen, wenn das Kind mittendrin zurueckgeht
+  if (!shunt) return;
+  shunt = null; disc.rotation.y = 0; drawDepot(); setSignal(true); $('sig').classList.add('hidden'); $('bSigGo').classList.add('hidden');
+  $('top').classList.remove('hidden');
+}
 let fleetTimer = 0;
 function openFleet(open) { // zugeklappt sieht man nur den Zug, der gerade faehrt
   clearTimeout(fleetTimer);
@@ -3847,6 +3853,49 @@ function tick(dt) {
     playedSec += dt;
     if (playedSec > settings.minutes * 60) { setRunning(false); $('sleep').classList.remove('hidden'); say('Der Zug ist müde und schläft jetzt. Bis bald!'); }
   }
+}
+
+/* ---------- Zurueck-Taste (Android) und Zurueck-Geste ---------- */
+// Jede offene Ebene hat einen Eintrag im Browserverlauf; Zurueck schliesst die oberste. Erst auf dem Startbild verlaesst Zurueck das Spiel.
+// Gezaehlt wird, was gerade zu sehen ist: neue Fenster nur in LAYERS eintragen, das Oeffnen und Schliessen braucht keinen Verlauf.
+{
+  const LAYERS = [ // von unten nach oben: Element, Schliessen
+    ['levels', () => $('levels').classList.add('hidden')], ['saved', () => $('sClose').click()], ['ask', () => $('askNo').click()],
+    ['pick', closePick], ['views', () => openViews(false)], ['fleet', () => openFleet(false), () => $('fleet').classList.contains('open')],
+    ['shed', closeShed], ['parents', () => $('parents').classList.add('hidden')], ['install', () => $('iClose').click()],
+  ].filter(([id]) => $(id));
+  const opened = () => LAYERS.filter(([id, , test]) => test ? test() : !$(id).classList.contains('hidden'));
+  let first = null; // Bauen oder Fahren: womit diese Bahn begonnen hat, das andere liegt eine Ebene darueber
+  let at = history.state?.ebene || 0, moving = false;
+  const depth = () => {
+    first = mode === 'start' ? null : first || mode;
+    return (mode === 'start' ? 0 : mode === first ? 1 : 2) + opened().length;
+  };
+  const back = () => {
+    const top = opened().at(-1);
+    if (top) return top[1]();
+    stopShunt();
+    if (mode === first || !$('win').classList.contains('hidden')) goHome();
+    else if (first === 'build') startBuild();
+    else if (placeTrain()) startDrive(); else goHome(); // alle Gleise weggewischt: fahren geht nicht
+  };
+  const sync = () => { // Verlauf an das Sichtbare angleichen
+    if (moving) return;
+    const want = depth();
+    try {
+      while (at < want) { history.pushState({ ebene: at + 1 }, ''); at++; }
+      if (at > want) { moving = true; history.go(want - at); } // mit einem Knopf geschlossen
+    } catch { moving = false; } // Browser erlaubt es hier nicht
+  };
+  addEventListener('popstate', e => {
+    at = e.state?.ebene || 0;
+    if (moving) moving = false;
+    else for (let i = 0; i < 9 && depth() > at; i++) back();
+    sync();
+  });
+  const watch = new MutationObserver(sync);
+  for (const id of ['start', 'build', 'drive', ...LAYERS.map(l => l[0])]) watch.observe($(id), { attributeFilter: ['class'] });
+  sync(); // nach dem Neuladen steht das Spiel auf dem Startbild, der Verlauf vielleicht noch nicht
 }
 
 const api = window.__bahn = {
