@@ -73,6 +73,14 @@ test('Bauen: Gleise und Haus setzen, zurücknehmen und wegwischen', async ({ pag
   expect(await zustand(page)).toMatchObject({ tracks: 5, things: 0 });
 });
 
+test('Startbild: nur das Rechteck und die freie Welt', async ({ page }) => {
+  await oeffne(page);
+  const karten = page.locator('#cards button');
+  await expect(karten).toHaveCount(2);
+  await expect(karten.nth(0)).toHaveAttribute('aria-label', 'Rechteck');
+  await expect(karten.nth(1)).toHaveAttribute('aria-label', 'Selber bauen');
+});
+
 test('Fahren: vorwärts, anhalten und rückwärts', async ({ page }) => {
   await oeffne(page);
   await page.locator('#cards [data-preset=oval]').click();
@@ -242,7 +250,7 @@ test('Güterwagen: am Gleisende werden auch die hinteren Wagen beladen', async (
 
 // Kampagne: eine Aufgabe oeffnen und das Gleis Feld fuer Feld legen
 async function oeffneAufgabe(page, n) {
-  await page.locator('#cards [data-preset=kampagne]').click();
+  await page.evaluate(() => window.__bahn.levels()); // auf dem Startbild gibt es zurzeit keinen Knopf dafuer
   await page.locator(`#levelList [data-level="${n}"]`).click();
   await vor(page, .1);
 }
