@@ -1270,15 +1270,6 @@ const PRESETS = {
     put(8, 2, 'animal', 0); put(0, 1, 'tree', 1); put(8, 5, 'tree', 2); put(2, 6, 'person', 0); put(6, 4, 'person', 1); put(4, 4, 'animal', 2);
     put(0, 4, 'cargo', 1); put(6, 0, 'farm', 0); put(8, 3, 'cargo', 0); put(4, 6, 'cargo', HALL);
   } },
-  square: { say: 'Das Viereck!', make() {
-    layPath(ring(2, 1, 6, 5), true);
-    put(4, 0, 'station'); put(4, 3, 'wagon'); put(5, 2, 'tree'); for (let y = 0; y < 7; y++) water.add(key(3, y)); put(5, 4, 'tree', 1); put(1, 3, 'animal', 1); put(7, 2, 'person', 2); put(7, 4, 'house', 2); put(4, 6, 'person', 0);
-  } },
-  snake: { say: 'Die Schlangenbahn!', make() {
-    layPath([[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [4, 2], [4, 3], [4, 4], [4, 5], [5, 5], [6, 5], [7, 5], [8, 5]], false);
-    put(1, 0, 'station'); put(7, 6, 'station'); put(2, 3, 'animal', 0); put(6, 2, 'house', 0); put(3, 3, 'person', 1); put(5, 4, 'person', 0); put(6, 3, 'tree'); put(1, 4, 'tree', 2);
-    put(3, 0, 'cargo', 1); put(3, 4, 'cargo', 0); put(6, 6, 'cargo', HALL);
-  } },
   empty: { say: 'Jetzt baust du selbst! Such dir unten ein Gleis aus.', make() {} },
 };
 
@@ -2571,10 +2562,10 @@ $('bMove').onclick = () => {
 };
 selectTool('track');
 
-for (const id of ['oval', 'snake', 'empty', 'kampagne']) { // Karten auf dem Startbild; 'square' bleibt nur fuer schon Gespeichertes
+for (const id of ['oval', 'empty']) { // Karten auf dem Startbild
   const b = document.createElement('button');
   b.dataset.preset = id;
-  b.setAttribute('aria-label', { oval: 'Rechteck', square: 'Quadrat', snake: 'S-Strecke', empty: 'Selber bauen', kampagne: 'Kampagne: Aufgaben lösen' }[id]);
+  b.setAttribute('aria-label', { oval: 'Rechteck', empty: 'Selber bauen' }[id]);
   b.onclick = () => choose(id);
   $('cards').append(b);
 }
@@ -2593,7 +2584,6 @@ function showStart() {
   ['top', 'build', 'drive', 'hand', 'fleet'].forEach(i => $(i).classList.add('hidden'));
 }
 function choose(id) {
-  if (id === 'kampagne') { audio(); sfx.pop(); showLevels(); say('Die Kampagne! Such dir eine Aufgabe aus.'); return; }
   audio(); sfx.pop();
   $('start').classList.add('hidden'); $('top').classList.remove('hidden');
   slot = id;
@@ -2605,7 +2595,7 @@ function choose(id) {
   if (id === 'empty') { startBuild(); say(PRESETS.empty.say); }
   else { startDrive(); say((PRESETS[id]?.say || 'Deine Welt!') + ' Drück den grünen Knopf!'); }
 }
-/* ---------- Kampagne: Auswahl, Ziel, geschafft ---------- */
+/* ---------- Kampagne: Auswahl, Ziel, geschafft. Zurzeit ohne Knopf auf dem Startbild, nur ueber __bahn.levels() erreichbar ---------- */
 const goodPics = new Map();
 function goodPicture(what) { // Ware oder 'haus'
   if (!goodPics.has(what)) {
@@ -2951,20 +2941,11 @@ function startPictures() {
     const a = i / 24 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
     return [Math.sign(c) * Math.abs(c) ** k * rx, Math.sign(s) * Math.abs(s) ** k * rz];
   });
-  const layouts = {
-    oval: [ring(5.4, 2.3, .22), true], square: [ring(3.4, 3.8, .22), true],
-    snake: [[[-5.2, -2.6], [-2.5, -2.6], [-.4, -1.6], [.4, 1.6], [2.5, 2.6], [5.2, 2.6]], false],
-  };
   for (const b of $('cards').children) {
-    const id = b.dataset.preset, g = island(6.6, 5.4), l = layouts[id];
-    if (l) {
-      const c = miniTrack(g, ...l);
-      onTrack(g, c, id === 'snake' ? .7 : .2, makeCar('dampf', COLORS[{ oval: 0, square: 1, snake: 2 }[id]]));
-      if (id === 'snake') { deco(g, 'tree', 0, 3, -2.4, 1.1); deco(g, 'tree', 1, -3.2, 2, 1.1); }
-      else deco(g, 'tree', id === 'oval' ? 0 : 2, 0, -.2, 1.1);
-    } else if (id === 'kampagne') { // Steinbruch und Lagerhaus, dazwischen fehlt ein Stueck Gleis
-      deco(g, 'cargo', 0, -3.6, -1.6, 1.15); deco(g, 'cargo', HALL, 3.4, -1.6, 1.15);
-      miniTrack(g, [[-5, 2.2], [-1.6, 2.2]], false); miniTrack(g, [[1.6, 2.2], [5, 2.2]], false);
+    const g = island(6.6, 5.4);
+    if (b.dataset.preset === 'oval') {
+      onTrack(g, miniTrack(g, ring(5.4, 2.3, .22), true), .2, makeCar('dampf', COLORS[0]));
+      deco(g, 'tree', 0, 0, -.2, 1.1);
     } else { // selber bauen: lose Gleisstuecke und ein Hammer
       miniTrack(g, [[-4.6, -1.8], [-1.2, -2.6]], false);
       miniTrack(g, [[1.2, -2.2], [3.6, -.8], [4.2, 1.8]], false);
@@ -2973,7 +2954,7 @@ function startPictures() {
       box(h, .6, 4, .6, 0xc98b4b, 0, 0, 0); box(h, 2.4, 1.1, 1.1, 0x8d96a3, 0, 2.2, 0); box(h, .5, 1.3, 1.3, 0x5c6470, 1.4, 2.2, 0);
       h.position.set(0, 2.2, .3); h.rotation.z = -.7; g.add(h);
     }
-    b.replaceChildren(snap(g, 132, 112, [0, 17, 17], [0, .2, .3]));
+    b.replaceChildren(snap(g, 330, 280, [0, 17, 17], [0, .2, .3]));
   }
 }
 /* Startbildschirm: ein kleiner Film. Der Zug faehrt in den Bahnhof, Leute steigen aus und ein, er faehrt weiter. */
@@ -3869,6 +3850,7 @@ function tick(dt) {
 }
 
 const api = window.__bahn = {
+  levels: showLevels, // Kampagne oeffnen
   lastSaid: '',
   fleet: () => ({ active: fleet.active, n: fleet.trains.length, shunting: !!shunt }),
   switches: () => [...tracks.values()].filter(t => t.sw).map(t => [t.x, t.y, t.sw.stem, branches(t.sw).join(), [...t.links].join()]),
