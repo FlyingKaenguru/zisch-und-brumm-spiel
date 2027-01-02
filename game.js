@@ -2683,7 +2683,7 @@ function buildStage() {
   box(land, 8, .08, .2, 0xffd93b, -.3, .32, 1.25);
   deco(land, 'house', 0, -1.5, -5.2, 1.1); deco(land, 'house', 1, 7.5, -10, 1.1); deco(land, 'house', 2, -9, -12, 1.1);
   for (const [v, x, z, s] of [[0, -5.6, -3.4, 1.2], [1, 4.6, -4.2, 1.2], [2, 6.6, -2.6, 1], [0, -8, -6, 1.4], [0, 2, -12, 1.5], [1, -4, -16, 1.6], [2, 11, -15, 1.6], [0, 13, -5, 1.3], [1, -13, -4, 1.3], [1, -6, 4.6, .8], [0, 6, 5, .9]]) deco(land, 'tree', v, x, z, s);
-  for (let i = 0; i < 60; i++) { const x = (i * 7.31) % 18 - 9, z = 2 + (i * 3.77) % 9; ball(land, .11, [0xffffff, 0xffd93b, 0xff8fb0][i % 3], x, .1, z); }
+  flowers(land);
   bake(land, false);
   deco(stage, 'animal', 0, -3, 6.4, .6); deco(stage, 'animal', 1, 2.8, 7.4, .6);
   for (let i = 0; i < 4; i++) {
@@ -2694,6 +2694,26 @@ function buildStage() {
   stage.add(show.train);
   for (let i = 0; i < 4; i++) { const p = anyPerson(1.05); p.visible = false; stage.add(p); show.folk.push(p); }
   dressTrain();
+}
+// Blumen in lockeren Grueppchen, dazwischen leere Wiese; fester Startwert, damit die Wiese immer gleich aussieht
+function flowers(land) {
+  let seed = 11; const rnd = (a, b) => { seed = seed * 16807 % 2147483647; return a + seed / 2147483647 * (b - a); };
+  const taken = [[-3, 6.4, 1.3], [2.8, 7.4, 1.3], [-6, 4.6, .6], [6, 5, .6], [0, 11.2, 1.7]]; // Kuh, Schaf, Baeume, Platz fuer Impressum: x, z, Abstand
+  const free = (x, z) => z > 1.6 && z < 12 && !(Math.abs(x + .3) < 4.4 && z < 3.3) && taken.every(([a, b, d]) => Math.hypot(x - a, z - b) > d);
+  for (let i = 0; i < 36; i++) { // je ein Grueppchen pro Feld (9 x 4), darin frei verschoben: weder Reihen noch grosse Loecher
+    const cx = -12.6 + (i % 9 + rnd(0, 1)) * 2.8, cz = 1.6 + (Math.floor(i / 9) + rnd(0, 1)) * 2.5;
+    for (let n = Math.floor(rnd(1, 3.6)); n > 0; n--) {
+      const x = cx + rnd(-.9, .9), z = cz + rnd(-.7, .7), color = [0xffffff, 0xffd93b, 0xff8fb0][Math.floor(rnd(0, 3))];
+      if (!free(x, z)) continue;
+      taken.push([x, z, .5]);
+      const g = new THREE.Group(), head = new THREE.Group(), h = rnd(.2, .36);
+      cyl(g, .025, h, 0x4f9a35, 0, h / 2, 0, .025, 5);
+      for (let k = 0; k < 5; k++) cyl(head, .075, .04, color, Math.sin(k * Math.PI * .4) * .095, 0, Math.cos(k * Math.PI * .4) * .095, .075, 8);
+      cyl(head, .06, .07, color === 0xffd93b ? 0xf08a24 : 0xffc928, 0, .02, 0, .06, 8);
+      head.position.y = h; head.rotation.set(rnd(.6, 1), rnd(-.3, .3), rnd(-.25, .25)); g.add(head); // Bluete schaut zur Kamera
+      g.position.set(x, 0, z); g.scale.setScalar(rnd(.95, 1.3)); land.add(g);
+    }
+  }
 }
 function dressTrain() { // jede Runde kommt ein anderer Zug
   const [loco, color, wagons] = [['dampf', 0, ['offen', 'holz']], ['diesel', 1, ['offen', 'gueter']], ['dampf', 2, ['offen', 'tank']], ['elok', 3, ['offen', 'container']]][show.round % 4];
@@ -2717,9 +2737,11 @@ function playStage(dt) {
     dress(p, who);
     p.position.lerpVectors(from, to, e);
     const walking = u > 0 && u < 1, happy = !walking && t < OUT + 1;
-    p.position.y += walking ? Math.abs(Math.sin(t * 11)) * .28 : happy ? Math.abs(Math.sin(t * 7 + i * 2)) * .55 : 0;
-    p.rotation.z = walking ? Math.sin(t * 11) * .12 : happy ? Math.sin(t * 9 + i * 2) * .22 : 0;
-    raiseArms(p, happy, t);
+    // Meist stehen sie ruhig; alle paar Sekunden winkt einer und macht dabei einen kleinen Hopser
+    const beat = (t + i * .9) % 3.9, joy = happy && beat < 1.5 ? Math.sin(beat / 1.5 * Math.PI) : 0;
+    p.position.y += walking ? Math.abs(Math.sin(t * 9)) * .1 : joy && beat > .5 && beat < 1 ? Math.sin((beat - .5) * 2 * Math.PI) * .22 : 0;
+    p.rotation.z = walking ? Math.sin(t * 9) * .06 : 0;
+    p.traverse(o => { if (o.name === 'arm') o.rotation.z = o.userData.side * (.3 + joy * (2.2 + Math.sin(t * 7) * .2)); });
     p.visible = leaving ? u > 0 : u < 1;
   });
   show.clouds.forEach((c, i) => { c.position.x += dt * (.5 + i * .12); if (c.position.x > 26) c.position.x = -26; });
