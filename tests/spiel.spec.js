@@ -34,7 +34,10 @@ const ei = page => page.evaluate(() => window.__bahn.egg());
 const vor = (page, sekunden) => page.evaluate(sek => window.__bahn.advance(sek), sekunden);
 const gespeichert = page => page.evaluate(() => JSON.parse(localStorage.getItem('bahn-varianten')) || []);
 
-async function tippe(page, x, y) {
+// Felder im freien Spiel zaehlen ab der Ecke der frueheren Karte (17x13), die unten in der Mitte der heutigen liegt
+const LINKS = 8, OBEN = 12;
+const tippe = (page, x, y) => tippeFeld(page, x + LINKS, y + OBEN);
+async function tippeFeld(page, x, y) {
   const [px, py] = await page.evaluate(([x, y]) => window.__bahn.screenOf(x, y), [x, y]);
   await page.mouse.click(px, py);
 }
@@ -189,8 +192,8 @@ test('Güterwagen: Loren am Steinbruch beladen, am Lagerhaus abladen', async ({ 
   expect(await fahreBis(page, 'c.load[0] && c.load[2] && !c.flying')).toBe(true);
   expect(await fracht(page)).toMatchObject({ load: [1, 0, 1], visible: [5, 0, 5] }); // der Holzwagen bleibt leer
 
-  expect(await fahreBis(page, 'c.delivered["10,5"]?.length === 2')).toBe(true);
-  expect(await fracht(page)).toMatchObject({ load: [0, 0, 0], visible: [0, 0, 0], delivered: { '10,5': ['stein', 'stein'] } });
+  expect(await fahreBis(page, 'c.delivered["18,17"]?.length === 2')).toBe(true);
+  expect(await fracht(page)).toMatchObject({ load: [0, 0, 0], visible: [0, 0, 0], delivered: { '18,17': ['stein', 'stein'] } });
 });
 
 test('Güterwagen: die Ladung bleibt beim Umbauen und nach dem Neuladen im Wagen', async ({ page }) => {
@@ -245,8 +248,8 @@ async function oeffneAufgabe(page, n) {
 }
 async function lege(page, ...ecken) { // von Ecke zu Ecke, waagrecht oder senkrecht
   let [x, y] = ecken[0];
-  await tippe(page, x, y);
-  for (const [zx, zy] of ecken.slice(1)) while (x !== zx || y !== zy) { x += Math.sign(zx - x); y += Math.sign(zy - y); await tippe(page, x, y); }
+  await tippeFeld(page, x, y);
+  for (const [zx, zy] of ecken.slice(1)) while (x !== zx || y !== zy) { x += Math.sign(zx - x); y += Math.sign(zy - y); await tippeFeld(page, x, y); }
 }
 const aufgabe = page => page.evaluate(() => window.__bahn.level());
 const bisGeschafft = page => page.evaluate(() => { // hoechstens 80 Sekunden Spielzeit
@@ -254,9 +257,9 @@ const bisGeschafft = page => page.evaluate(() => { // hoechstens 80 Sekunden Spi
   return window.__bahn.level();
 });
 const STRECKEN = [
-  [[2, 4], [12, 4], [12, 8], [14, 8]],
-  [[2, 8], [6, 8], [6, 6], [10, 6], [10, 4], [14, 4]],
-  [[2, 3], [14, 3], [14, 5], [11, 5], [11, 9], [8, 9]],
+  [[10, 10], [20, 10], [20, 14], [22, 14]],
+  [[9, 14], [13, 14], [13, 12], [19, 12], [19, 10], [24, 10]],
+  [[8, 8], [24, 8], [24, 10], [20, 10], [20, 16], [16, 16]],
 ];
 const ZIELE = [{ stein: 1 }, { holz: 2 }, { stein: 1, oel: 1 }];
 
@@ -283,11 +286,11 @@ test('Kampagne: Orte bleiben stehen, angefangene Strecke bleibt, freies Spiel is
   await oeffneAufgabe(page, 0);
   const { things } = await zustand(page);
   await werkzeug(page, 'erase');
-  await tippe(page, 2, 3); // der Steinbruch
+  await tippeFeld(page, 10, 9); // der Steinbruch
   expect((await zustand(page)).things).toBe(things);
 
   await werkzeug(page, 'track');
-  await lege(page, [2, 4], [5, 4]);
+  await lege(page, [10, 10], [13, 10]);
   await werkzeug(page, 'go'); // das Lagerhaus hat noch kein Gleis
   expect(await zustand(page)).toMatchObject({ mode: 'build', tracks: 4 });
 
@@ -308,20 +311,54 @@ test('Kampagne: alle Bauteile sind da, nur die Orte der Aufgabe und der Fluss bl
   const vorher = await zustand(page);
   await werkzeug(page, 'house');
   await page.locator('#picks [data-sort="0"]').click();
-  await tippe(page, 5, 5);
+  await tippeFeld(page, 12, 12);
   await werkzeug(page, 'cargo');
   await page.locator('#picks [data-sort="0"]').click();
-  await tippe(page, 2, 9); // der Wald wird kein Steinbruch
+  await tippeFeld(page, 9, 15); // der Wald wird kein Steinbruch
   expect((await zustand(page)).things).toBe(vorher.things + 1);
 
   await werkzeug(page, 'erase');
-  for (const [x, y] of [[2, 9], [14, 3], [8, 6]]) await tippe(page, x, y); // Wald, Lagerhaus, Fluss
+  for (const [x, y] of [[9, 15], [24, 9], [16, 12]]) await tippeFeld(page, x, y); // Wald, Lagerhaus, Fluss
   expect((await zustand(page)).things).toBe(vorher.things + 1);
-  await tippe(page, 3, 2); // ein Haus der Karte darf weg
+  await tippeFeld(page, 9, 8); // ein Haus der Karte darf weg
   expect((await zustand(page)).things).toBe(vorher.things);
   const welt = () => page.evaluate(() => JSON.parse(localStorage.getItem('bahn-kampagne'))?.worlds[1]);
   await expect.poll(async () => (await welt())?.things.length).toBe(vorher.things);
   const { things, water } = await welt();
-  expect(things.find(o => o.x === 2 && o.y === 9)).toMatchObject({ type: 'cargo', variant: 1 });
-  expect(water).toHaveLength(13);
+  expect(things.find(o => o.x === 9 && o.y === 15)).toMatchObject({ type: 'cargo', variant: 1 });
+  expect(water).toHaveLength(25);
+});
+
+test('Größere Karte: früher gespeicherte Bahnen laden vollständig', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('bahn-varianten', JSON.stringify([
+    { id: 'v1', world: { w: 17, slot: 'v1', tracks: [[7, 12, [1]], [8, 12, [1, 3]], [9, 12, [3]]], things: [{ x: 0, y: 0, type: 'tree', variant: 0 }, { x: 16, y: 12, type: 'house', variant: 1 }], water: [[0, 5]], roads: [[3, 3], [4, 3]] } },
+  ])));
+  await oeffne(page);
+  await page.locator('#bLoad').click();
+  await page.locator('#slots button').click();
+  await vor(page, .2);
+  expect(await zustand(page)).toMatchObject({ mode: 'drive', tracks: 3, things: 2, loco: [expect.any(Number), 48] }); // unterste Reihe, gleicher Abstand zur Drehscheibe
+  await page.locator('#bBuild').click();
+  await vor(page, .1);
+  await werkzeug(page, 'house');
+  await page.locator('#picks [data-sort="0"]').click();
+  await tippe(page, 8, 8);
+  await expect.poll(async () => (await gespeichert(page))[0].world.w).toBe(33); // ab jetzt in der neuen Groesse
+  const { world } = (await gespeichert(page))[0];
+  expect(world.tracks.map(t => t.slice(0, 2))).toEqual([[15, 24], [16, 24], [17, 24]]);
+  expect(world.things.map(o => [o.x, o.y])).toEqual([[8, 12], [24, 24], [16, 20]]);
+  expect([world.water, world.roads]).toEqual([[[8, 17]], [[11, 15], [12, 15]]]);
+});
+
+test('Größere Karte: weit weg zoomen und am Rand bauen', async ({ page }) => {
+  await oeffne(page);
+  await page.locator('#cards [data-preset=empty]').click();
+  await vor(page, .1);
+  for (let i = 0; i < 3; i++) await page.locator('#bOut').click();
+  await vor(page, 2);
+  await expect(page.locator('#bOut')).toBeDisabled();
+  await werkzeug(page, 'house');
+  await page.locator('#picks [data-sort="0"]').click();
+  await tippeFeld(page, 12, 10);
+  expect((await zustand(page)).things).toBe(1);
 });
