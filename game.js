@@ -387,7 +387,93 @@ function dock(v) {
   bake(still);
   return g;
 }
+/* ---------- Ware und Ladestationen ---------- */
+// Jede Ware hat ihren Wagen. slots: wo die Stuecke im Wagen liegen; fertig: Satz beim Beladen und beim Abladen
+const GOODS = {
+  stein: { wagon: 'lore', slots: [[-.27, 1.12, -.45], [.27, 1.12, .4], [-.25, 1.14, .35], [.25, 1.14, -.4], [0, 1.45, 0]], load: 'Steine! Die Lore wird voll.', drop: 'Die Steine werden abgeladen.', need: 'Hier gibt es Steine. Dafür brauchst du eine Lore.' },
+  holz: { wagon: 'holz', slots: [[-.3, 1.18, 0], [.3, 1.18, 0], [0, 1.64, 0]], load: 'Baumstämme! Der Holzwagen wird beladen.', drop: 'Das Holz wird abgeladen.', need: 'Hier gibt es Holz. Dafür brauchst du einen Holzwagen.' },
+  ernte: { wagon: 'gueter', slots: [[-.52, 1.1, -.17], [.52, 1.1, -.17], [-.52, 1.52, -.17], [.52, 1.52, -.17]], load: 'Obst und Gemüse vom Bauernhof! Der Güterwagen wird beladen.', drop: 'Obst und Gemüse werden abgeladen.', need: 'Der Bauernhof hat Obst und Gemüse. Dafür brauchst du einen Güterwagen.' },
+  oel: { wagon: 'tank', slots: [[0, 1.08, 0], [0, 1.27, 0], [0, 1.46, 0], [0, 1.65, 0]], load: 'Öl! Der Kesselwagen wird voll.', drop: 'Das Öl wird abgeladen.', need: 'Hier gibt es Öl. Dafür brauchst du einen Kesselwagen.' },
+  kiste: { wagon: 'container', slots: [[0, 1.4, 0]], load: 'Der Kran stellt einen Container auf den Wagen.', drop: 'Der Container wird abgeladen.', need: 'Hier gibt es Container. Dafür brauchst du einen Containerwagen.' },
+};
+const goodOf = wagon => Object.keys(GOODS).find(w => GOODS[w].wagon === wagon); // undefined: Personenwagen
+const SOURCES = ['stein', 'holz', 'oel', 'kiste']; // Sorten der Ladestation; danach kommt die Lagerhalle
+const HALL = SOURCES.length;
+const givesAt = o => o?.type === 'farm' ? 'ernte' : o?.type === 'cargo' ? SOURCES[o.variant] : undefined; // welche Ware gibt es hier?
+const takesAt = (o, good) => o?.type === 'cargo' && o.variant === HALL && !!good; // welche Ware wird hier gebraucht?
+function goodPiece(good, i = 0) { // ein Stueck Ware, Mitte im Ursprung
+  const g = new THREE.Group();
+  if (good === 'stein') { const m = mesh(geo('stein', () => new THREE.DodecahedronGeometry(.36, 0)), [0x9aa0a8, 0xb9bfc6, 0x858c96][i % 3], 0, 0, 0, g); m.rotation.set(i * 1.7, i * 2.3, i); }
+  else if (good === 'holz') {
+    cyl(g, .28, 1.75, 0x9a6a3c, 0, 0, 0).rotation.x = Math.PI / 2;
+    for (const z of [-.89, .89]) cyl(g, .2, .03, 0xe2bd86, 0, 0, z).rotation.x = Math.PI / 2;
+  } else if (good === 'ernte') {
+    box(g, .42, .28, .5, 0xc98b4b, 0, 0, 0);
+    for (const [x, z] of [[-.1, -.13], [.1, -.1], [-.09, .12], [.1, .13]]) ball(g, .11, [0xe3262f, 0xff8c1a, 0x6cb545, 0xffd029][i % 4], x, .16, z);
+  } else if (good === 'oel') { ball(g, .2, 0x22262c, 0, 0, 0); mesh(geo('tropfen', () => new THREE.ConeGeometry(.17, .3, 12)), 0x22262c, 0, .2, 0, g); }
+  else { box(g, 1.25, .95, 1.7, 0xf08a24, 0, 0, 0); for (const z of [-.6, -.3, 0, .3, .6]) box(g, 1.29, .85, .06, 0xffe0b8, 0, 0, z); }
+  return g;
+}
+function stockPiece(good) { // so liegt die Ware an der Lagerhalle
+  const g = new THREE.Group(), add = (x, y, z, i, k) => { const p = goodPiece(good, i); p.position.set(x, y, z); p.scale.setScalar(k); g.add(p); };
+  if (good === 'stein') [[-.2, .2, 0], [.22, .2, .1], [0, .2, -.25], [0, .52, 0]].forEach(([x, y, z], i) => add(x, y, z, i, .8));
+  else if (good === 'holz') [[-.17, .17], [.17, .17], [0, .45]].forEach(([x, y], i) => add(x, y, 0, i, .55));
+  else if (good === 'ernte') { add(0, .17, 0, 0, 1.15); add(0, .53, 0, 1, 1.05); }
+  else if (good === 'oel') { cyl(g, .3, .75, 0x22262c, 0, .38, 0); for (const y of [.2, .56]) cyl(g, .32, .06, 0xffc928, 0, y, 0); }
+  else add(0, .22, 0, 0, .45);
+  return g;
+}
+const STOCK = [[-1.25, .15], [-.42, .15], [.42, .15], [1.25, .15], [-1.25, 1.05], [-.42, 1.05], [.42, 1.05], [1.25, 1.05]]; // Stellplaetze vor der Halle
+function cargoPlace(v) { // vorne (+z) ist die Seite zum Gleis
+  const g = new THREE.Group(), still = new THREE.Group(), moving = []; g.add(still);
+  g.userData.scene = moving; g.userData.from = [0, 1, .9];
+  const move = (o, kind, phase = 0) => { g.add(o); moving.push({ o, kind, phase, y: o.position.y }); return o; };
+  const rock = (x, y, z, r, c, i) => { const m = mesh(geo(`rock${r}`, () => new THREE.DodecahedronGeometry(r, 0)), c, x, y, z, still); m.rotation.set(i * 1.7, i * 2.3, i * .9); };
+  const worker = (c, x, z, face) => { const p = person([0xe8443a, 0x2f7fe0, 0x35a852][c]); p.scale.setScalar(.72); p.position.set(x, 0, z); p.rotation.y = face; return p; };
+  const helmet = p => { cyl(p, .36, .2, 0xffd029, 0, 1.78, 0, .2, 14); cyl(p, .46, .05, 0xffd029, 0, 1.68, 0, .46, 14); return p; };
+  if (v === 0) { // Steinbruch: Felswand in Stufen, Bagger mit beweglichem Arm
+    box(still, 3.7, .06, 3.6, 0xcfc4b0, 0, .03, 0);
+    box(still, 3.6, 1.1, 1.2, 0x9aa0a8, 0, .55, -1.2); box(still, 2.7, 1.1, .8, 0xaab0b7, -.35, 1.6, -1.4); box(still, 1.4, .8, .6, 0x8b929b, -.8, 2.5, -1.5);
+    [[-1.5, .5, -.6, .55], [-.5, .4, -.55, .42], [1.5, .6, -.7, .6], [1.2, 1.4, -1.2, .6], [.6, 2.1, -1.3, .5], [-1.6, 1.5, -1, .5], [-.2, 1.3, -1, .42], [-1.3, 3, -1.5, .5], [-.3, 2.9, -1.4, .38]].forEach(([x, y, z, r], i) => rock(x, y, z, r, [0x9aa0a8, 0xc3c8ce, 0x777e88][i % 3], i));
+    [[1.1, .25, 1.1, .36], [1.55, .2, .8, .3], [1.45, .2, 1.45, .3], [1.25, .6, 1.15, .3]].forEach(([x, y, z, r], i) => rock(x, y, z, r, [0xc3c8ce, 0x9aa0a8][i % 2], i + 3));
+    for (const z of [.35, 1.05]) box(still, 1.3, .32, .3, 0x333a44, -.9, .2, z);
+    const top = new THREE.Group(); top.position.set(-.9, .36, .7);
+    box(top, 1.05, .5, .8, 0xffc21a, -.1, .28, 0); box(top, .5, .6, .6, 0xffc21a, -.2, .8, 0); box(top, .52, .36, .62, 0xbfe6ff, -.18, .84, 0);
+    const arm = box(top, 1.1, .17, .17, 0xe89a10, .75, .85, 0); arm.rotation.z = .5;
+    const low = box(top, .15, .75, .15, 0xe89a10, 1.2, .8, 0); low.rotation.z = .15; box(top, .38, .3, .42, 0x555f6b, 1.22, .38, 0);
+    bake(top); move(top, 'dig'); g.userData.from = [1.25, .9, 1.1];
+  } else if (v === 1) { // Wald: Baeume, gestapelte Staemme, Baumstumpf
+    for (const [k, x, z, s] of [[0, -1.25, -1.2, .95], [1, .05, -1.25, .8], [0, 1.3, -1.1, 1.05], [0, -1.5, .25, .65]]) { const t = tree(k); t.position.set(x, 0, z); t.scale.setScalar(s); still.add(t); }
+    for (const [x, y] of [[.1, .3], [.68, .3], [1.26, .3], [.39, .78], [.97, .78], [.68, 1.24]]) { const l = goodPiece('holz'); l.position.set(y > 1 ? x : x, y, .75); l.scale.set(1, 1, .9); still.add(l); }
+    cyl(still, .3, .4, 0x8a5a33, -.75, .2, 1.35); cyl(still, .26, .03, 0xe2bd86, -.75, .41, 1.35);
+    move(helmet(worker(0, -.95, .6, .5)), 'stir'); g.userData.from = [.68, 1.3, .75];
+  } else if (v === 2) { // Oelpumpe: der Balken nickt auf und ab
+    box(still, 3.4, .14, 2.6, 0xbfb7a8, 0, .07, -.2);
+    for (const x of [-.35, .35]) for (const z of [-.3, .3]) { const b = box(still, .14, 1.95, .14, 0x2f7fe0, x * .75, 1.05, z - .4); b.rotation.z = Math.sign(x) * .22; }
+    box(still, .8, .7, .7, 0x3d4550, -1.25, .48, -.4); cyl(still, .16, .7, 0x555f6b, 1.35, .48, -.4);
+    const beam = new THREE.Group(); beam.position.set(0, 2.05, -.4);
+    box(beam, 2.7, .24, .26, 0xffc21a, 0, 0, 0); box(beam, .36, .85, .34, 0xe8443a, 1.38, -.1, 0); box(beam, .5, .5, .42, 0x333a44, -1.25, -.1, 0); bake(beam); move(beam, 'nod');
+    for (const [x, z] of [[-1.2, .8], [-.5, 1], [1.2, .9]]) { cyl(still, .3, .8, 0x22262c, x, .54, z); for (const y of [.36, .72]) cyl(still, .32, .06, 0xffc928, x, y, z); }
+    g.userData.from = [.4, .9, .9];
+  } else if (v === 3) { // Containerkran: die Katze faehrt hin und her
+    box(still, 3.7, .12, 3.4, 0xa9b0b8, 0, .06, 0);
+    for (const x of [-1.65, 1.65]) { for (const z of [-1.1, 1.1]) box(still, .2, 3.3, .2, 0xe8443a, x, 1.7, z); box(still, .2, .2, 2.4, 0xe8443a, x, 3.3, 0); }
+    for (const z of [-.3, .3]) box(still, 3.5, .2, .16, 0xffc21a, 0, 3.45, z);
+    [[-.75, .6, -.95, 0x2f7fe0], [.75, .6, -.95, 0x35a852], [-.75, 1.5, -.95, 0xe8443a], [-.3, .6, .75, 0xf08a24]].forEach(([x, y, z, c]) => { box(still, 1.35, .85, .95, c, x, y, z); for (const d of [-.5, -.25, 0, .25, .5]) box(still, .06, .75, .99, 0xffffff, x + d, y, z); });
+    const cat = new THREE.Group(); box(cat, .6, .26, .8, 0x3d4550, 0, 3.55, 0); for (const z of [-.2, .2]) box(cat, .04, 1, .04, 0x222222, 0, 2.95, z); box(cat, 1, .1, .7, 0x555f6b, 0, 2.45, 0); bake(cat); move(cat, 'trolley');
+    g.userData.from = [0, 2.2, .3];
+  } else { // Lagerhalle mit Rampe: hier wird alles abgeladen
+    box(still, 3.7, .3, 3.6, 0xbfc5cc, 0, .15, 0); box(still, 3.7, .04, .16, 0xffd93b, 0, .32, 1.7);
+    box(still, 3.4, 1.7, 1.1, 0xf0e2c0, 0, 1.15, -1.15);
+    const roof = cyl(still, .78, 3.7, 0x2f7fe0, 0, 2, -1.15, .78, 20); roof.rotation.z = Math.PI / 2; roof.scale.x = .75;
+    for (const x of [-.85, .85]) { box(still, 1.2, 1.35, .06, 0x4a3628, x, .98, -.59); box(still, 1.3, .14, .1, 0x2f7fe0, x, 1.72, -.57); }
+    g.userData.stock = new THREE.Group(); g.add(g.userData.stock); g.userData.from = [0, .9, .8];
+  }
+  bake(still);
+  return g;
+}
 const BUILD = {
+  cargo: v => cargoPlace(Math.max(0, v)),
   dock: v => dock(v),
   balloon: v => { // auf der Wiese nur der Landeplatz; der Ballon selbst fliegt (siehe flyStep). Als Knopfbild: ganzer Ballon
     const g = new THREE.Group();
@@ -590,7 +676,7 @@ const ROCKS = [
   [0x6f6a66, 0x8e8781, 0x55504d, 0xf4f8fb], // dunkler Fels mit Schnee
 ];
 const TREES = ['Ein Tannenbaum.', 'Ein Laubbaum.', 'Eine dunkle Tanne.', 'Ein Apfelbaum.', 'Ein Kirschbaum.', 'Ein Schokoladenbaum! Mmmh.', 'Eine Palme am Strand!'];
-const VARIANTS = { tree: 6, house: 3, station: 1, wagon: 3, animal: 10, dock: 4, person: 3, tunnel: 4, fence: 1, balloon: 3, farm: 3, field: 9 };
+const VARIANTS = { tree: 6, house: 3, station: 1, wagon: 3, animal: 10, dock: 4, person: 3, tunnel: 4, fence: 1, balloon: 3, farm: 3, field: 9, cargo: 5 };
 const CROPS = ['Ein Kartoffelfeld.', 'Ein Maisfeld.', 'Ein Zwiebelfeld.', 'Ein Weizenfeld.', 'Karotten.', 'Kürbisse.', 'Sonnenblumen.', 'Erdbeeren.', 'Salat.'];
 let crop = 0; // zuletzt gewaehlte Sorte: beim Ziehen wird damit weitergemalt
 const hasFarm = () => [...things.values()].some(o => o.type === 'farm');
@@ -936,12 +1022,13 @@ function redraw(k) {
     m.position.set(wx(o.x), 0, wz(o.y));
     if (upright) m.rotation.y = Math.PI / 2;
     if (o.type === 'dock') m.rotation.y = turned(opp(landSide(o.x, o.y) ?? 0)); // Ufer hinten, Wasser vorne
-    if (['house', 'wagon', 'station', 'farm'].includes(o.type)) m.rotation.y = turned(facing(o));
+    if (['house', 'wagon', 'station', 'farm', 'cargo'].includes(o.type)) m.rotation.y = turned(facing(o));
     if (o.type === 'station') {
       // Bahnsteig dreht sich zum Gleis; drei Plaetze fuer wartende Figuren
       m.userData.people = [0, 1, 2].map(i => { const p = anyPerson(.85); p.position.set((i - 1) * 1.05, .4, .85); dress(p, waitingList(k, o)[i]); m.add(p); return p; });
     }
     if (['tree', 'house', 'fence', 'tunnel', 'farm', 'field'].includes(o.type)) bake(m);
+    if (m.userData.stock) showStock(k, m);
     if (o.climb !== undefined) { // erst nach dem Backen: das Kind bewegt sich
       const kid = person([0xe8443a, 0x2f7fe0, 0x35a852][o.climb]); kid.scale.setScalar(.7); m.add(kid);
       // Weg nach oben als [Hoehe, Abstand von der Mitte]; am Tunnel auf der Seite ohne Gleis-Abzweig
@@ -1131,7 +1218,7 @@ function erase(x, y) {
   if (thing?.climb !== undefined) { delete thing.climb; redraw(k); return true; } // erst das Kind, beim naechsten Mal der Baum
   if (thing?.people) { if (!--thing.people) delete thing.people; waitingAt.delete(k); redraw(k); return true; } // Fahrgaeste einzeln
   if (tracks.get(k)?.cross !== undefined) { uncross(tracks.get(k)); redrawAll(); return true; } // erst die Bruecke, dann der Tunnel
-  if (things.delete(k)) { redrawAround(x, y); return true; }
+  if (things.delete(k)) { delivered.delete(k); redrawAround(x, y); return true; }
   const c = tracks.get(k);
   if (c && roads.delete(k)) { redrawAround(x, y); return true; } // am Bahnuebergang geht zuerst die Strasse weg
   if (!c) {
@@ -1168,6 +1255,7 @@ const PRESETS = {
     layPath(ring(1, 1, 7, 5), true);
     put(4, 0, 'station'); put(1, 3, 'tunnel'); put(3, 3, 'house', 0); put(5, 3, 'house', 1); put(4, 2, 'tree');
     put(8, 2, 'animal', 0); put(0, 1, 'tree', 1); put(8, 5, 'tree', 2); put(2, 6, 'person', 0); put(6, 4, 'person', 1); put(4, 4, 'animal', 2);
+    put(0, 4, 'cargo', 1); put(6, 0, 'farm', 0); put(8, 3, 'cargo', 0); put(4, 6, 'cargo', HALL);
   } },
   square: { say: 'Das Viereck!', make() {
     layPath(ring(2, 1, 6, 5), true);
@@ -1176,6 +1264,7 @@ const PRESETS = {
   snake: { say: 'Die Schlangenbahn!', make() {
     layPath([[0, 1], [1, 1], [2, 1], [3, 1], [4, 1], [4, 2], [4, 3], [4, 4], [4, 5], [5, 5], [6, 5], [7, 5], [8, 5]], false);
     put(1, 0, 'station'); put(7, 6, 'station'); put(2, 3, 'animal', 0); put(6, 2, 'house', 0); put(3, 3, 'person', 1); put(5, 4, 'person', 0); put(6, 3, 'tree'); put(1, 4, 'tree', 2);
+    put(3, 0, 'cargo', 1); put(3, 4, 'cargo', 0); put(6, 6, 'cargo', HALL);
   } },
   empty: { say: 'Jetzt baust du selbst! Such dir unten ein Gleis aus.', make() {} },
 };
@@ -1184,7 +1273,7 @@ const PRESETS = {
 const COLORS = [0xe8443a, 0x2f7fe0, 0x35a852, 0xffc928, 0x9b59d0];
 const COLOR_NAMES = ['Rot', 'Blau', 'Grün', 'Gelb', 'Lila'];
 const LOCOS = { dampf: 'Die Dampflok', elok: 'Die E-Lok', diesel: 'Die Diesellok' };
-const WAGONS = { offen: 'Der Personenwagen', gueter: 'Der Güterwagen', holz: 'Der Holzwagen', tank: 'Der Kesselwagen', container: 'Der Containerwagen' };
+const WAGONS = { offen: 'Der Personenwagen', lore: 'Die Lore', gueter: 'Der Güterwagen', holz: 'Der Holzwagen', tank: 'Der Kesselwagen', container: 'Der Containerwagen' };
 const places = () => 3 * zug.wagons.filter(w => w === 'offen').length; // Plaetze im Zug: drei je Personenwagen
 const MAX_WAGONS = 4;
 
@@ -1195,7 +1284,7 @@ function wheels(body) {
     const n = cyl(body, .12, .2, 0xffd43b, x, .5, z); n.rotation.z = Math.PI / 2;
   }
 }
-function makeCar(type, color) {
+function makeCar(type, color, loaded = true) { // loaded: mit Ladung (Knopfbilder zeigen immer den vollen Wagen)
   const g = new THREE.Group(), body = new THREE.Group(), cab = new THREE.Group();
   g.add(body); body.add(cab); g.userData.cab = cab; // cab wird in der Lokfuehrersicht ausgeblendet
   wheels(body);
@@ -1233,34 +1322,49 @@ function makeCar(type, color) {
   } else if (type === 'gueter') {
     box(body, 1.3, 1.15, 1.8, color, 0, 1.33, 0);
     box(body, 1.42, .16, 1.9, 0x555f6b, 0, 1.98, 0);
-    box(body, 1.34, .95, .65, 0x8b3a2b, 0, 1.25, 0);
+    box(body, 1.33, .95, .62, 0x3b2a22, 0, 1.3, -.17); box(body, 1.37, .98, .62, 0x8b3a2b, 0, 1.3, .5); // Tuer steht offen
     for (const z of [-.55, .55]) stud(body, 0, 2.06, z, 0x555f6b);
   } else if (type === 'holz') {
     box(body, 1.3, .14, 1.85, color, 0, .83, 0);
     for (const x of [-.6, .6]) for (const z of [-.7, .7]) box(body, .12, .7, .12, color, x, 1.25, z);
-    for (const [x, y] of [[-.32, 1.08], [.32, 1.08], [0, 1.45]]) {
-      const log = cyl(body, .28, 1.75, 0x9a6a3c, x, y, 0); log.rotation.x = Math.PI / 2;
-      for (const z of [-.89, .89]) { const end = cyl(body, .2, .03, 0xe2bd86, x, y, z); end.rotation.x = Math.PI / 2; }
-    }
+  } else if (type === 'lore') { // offene Kippmulde mit schraegen Waenden
+    box(body, 1.1, .12, 1.7, 0x555f6b, 0, .84, 0);
+    for (const side of [-1, 1]) { box(body, .1, .6, 1.75, color, side * .62, 1.15, 0).rotation.z = -side * .3; box(body, .14, .1, 1.85, 0xf1f3f5, side * .72, 1.43, 0); }
+    for (const z of [-.86, .86]) { box(body, 1.24, .58, .1, color, 0, 1.14, z); box(body, 1.5, .1, .12, 0xf1f3f5, 0, 1.43, z); }
   } else if (type === 'tank') {
     const t = cyl(body, .6, 1.7, color, 0, 1.36, 0); t.rotation.x = Math.PI / 2;
     for (const z of [-.5, .5]) box(body, 1.28, .5, .12, 0x333a44, 0, .95, z);
     cyl(body, .22, .25, 0x333a44, 0, 2.02, 0);
+    for (const x of [-.58, .58]) box(body, .1, .86, .4, 0xf1f3f5, x, 1.365, 0); // Schauglas
   } else { // container
-    box(body, 1.3, .14, 1.85, 0x555f6b, 0, .83, 0);
-    box(body, 1.25, .95, 1.7, color, 0, 1.38, 0);
-    for (const z of [-.6, -.3, 0, .3, .6]) box(body, 1.29, .85, .06, 0xeef1f5, 0, 1.38, z);
-    for (const z of [-.5, .5]) stud(body, 0, 1.86, z, color);
+    box(body, 1.3, .14, 1.85, color, 0, .83, 0);
+    for (const x of [-.58, .58]) for (const z of [-.86, .86]) box(body, .14, .22, .14, 0x333a44, x, 1, z); // Halter an den Ecken
+  }
+  const good = goodOf(type);
+  if (good) { // die Ladung haengt Stueck fuer Stueck am Wagen und laesst sich ein- und ausblenden
+    const cargo = new THREE.Group(); body.add(cargo); g.userData.cargo = cargo;
+    GOODS[good].slots.forEach(([x, y, z], i) => {
+      let p;
+      if (good === 'oel') { // Fuellstand im Schauglas; ganz voll: schwarzer Deckel
+        p = new THREE.Group(); for (const side of [-.61, .61]) box(p, .08, .19, .3, 0x22262c, side, 0, 0);
+        if (i === 3) cyl(p, .17, .04, 0x22262c, 0, .52, 0);
+      } else p = goodPiece(good, i);
+      p.position.set(x, y, z); p.visible = loaded; cargo.add(p);
+    });
   }
   return g;
 }
 
 const MAX_TRAINS = 4; // je Zug ein Abstellgleis
 const valid = z => z && LOCOS[z.loco] && COLORS[z.color] !== undefined && Array.isArray(z.wagons);
-const clean = z => ({ loco: z.loco, color: z.color, wagons: z.wagons.filter(w => WAGONS[w]).slice(0, MAX_WAGONS) });
+// load[i]: ist Wagen i beladen? Aeltere gespeicherte Zuege kennen das noch nicht und fahren leer los
+const clean = z => {
+  const list = z.wagons.map((w, i) => [w, z.load?.[i] && goodOf(w) ? 1 : 0]).filter(([w]) => WAGONS[w]).slice(0, MAX_WAGONS);
+  return { loco: z.loco, color: z.color, wagons: list.map(e => e[0]), load: list.map(e => e[1]) };
+};
 let fleet = { active: 0, trains: [
-  { loco: 'dampf', color: 0, wagons: ['offen', 'offen'] },
-  { loco: 'diesel', color: 1, wagons: ['gueter', 'holz'] },
+  { loco: 'dampf', color: 0, wagons: ['offen', 'offen'], load: [0, 0] },
+  { loco: 'diesel', color: 1, wagons: ['lore', 'holz', 'gueter'], load: [0, 0, 0] },
 ] };
 try {
   const f = JSON.parse(localStorage.getItem('bahn-zuege')), old = JSON.parse(localStorage.getItem('bahn-zug'));
@@ -1287,7 +1391,7 @@ let riding = []; // wer im Zug sitzt: { c: Farbe, station: am Bahnhof eingestieg
 function seatRiders(n = riding.length) { seats.forEach((p, i) => dress(p, i < n ? riding[i]?.c : undefined)); riders = riding.length; showRiders(); }
 function buildTrain() {
   train.clear();
-  cars = [makeCar(zug.loco, COLORS[zug.color]), ...zug.wagons.map(w => makeCar(w, COLORS[zug.color]))];
+  cars = [makeCar(zug.loco, COLORS[zug.color]), ...zug.wagons.map((w, i) => makeCar(w, COLORS[zug.color], !!zug.load[i]))];
   cars.forEach(c => train.add(c));
   const coaches = cars.filter((c, i) => i && zug.wagons[i - 1] === 'offen'), n = coaches.length;
   seats.forEach((p, i) => { // Fahrgaeste sitzen nur in Personenwagen, je drei
@@ -1460,20 +1564,80 @@ function step(dt) {
   const v = speed * dt;
   if (dir > 0) {
     s += v;
-    while (s > total()) if (!extendFront()) { s = total(); if (!crash('front')) { dir = -1; sfx.horn(); } break; }
+    while (s > total()) if (!extendFront()) { s = total(); if (!crash('front')) { dir = -1; sfx.horn(); cargoAtEnd(); } break; }
     while (path.length > 1 && s - tailLen() - path[0].len > CELL) s -= path.shift().len;
   } else {
     s -= v;
     let tail = Math.min(tailLen(), total() / 2);
-    while (s - tail < 0) if (!extendBack()) { s = tail; if (!crash('back')) { dir = 1; sfx.horn(); } break; }
+    while (s - tail < 0) if (!extendBack()) { s = tail; if (!crash('back')) { dir = 1; sfx.horn(); cargoAtEnd(); } break; }
     let t = total();
     while (path.length > 1 && t - path[path.length - 1].len > s + CELL) t -= path.pop().len;
   }
   poseCars();
   if (egg) return;
   chuffT -= dt; if (chuffT <= 0) { if (zug.loco === 'dampf') { sfx.chuff(); puff(); } chuffT = 1.6 / speed; }
-  arrive();
+  if (pause <= 0) arrive();
+  if (pause <= 0) cargoStops();
 }
+
+/* ---------- Beladen und Abladen ---------- */
+// Der Zug haelt, sobald ein passender Wagen vor der Ladestation steht, und macht einen Wagen nach dem anderen
+let delivered = new Map(); // Lagerhalle -> was dort liegt, das Neueste hinten; gilt bis zum naechsten Laden der Bahn
+let hinted = new Set();    // hier wurde schon gesagt, welcher Wagen fehlt
+const cargoSides = seg => { // Ladestationen neben diesem Feld; in Tunnel und auf Bruecken wird nicht geladen
+  const k = key(seg.x, seg.y);
+  return things.get(k)?.type === 'tunnel' || water.has(k) ? [] : DIRS.map(([dx, dy]) => key(seg.x + dx, seg.y + dy)).filter(n => givesAt(things.get(n)) || things.get(n)?.type === 'cargo');
+};
+function cargoStops() {
+  for (let i = 0; i < cars.length; i++) {
+    const d = s - i * GAP; if (d < 0) break;
+    const p = sample(d); if (p.t < .4 || p.t > .65 || lift(p.seg, p.t) > .3) continue;
+    for (const k of cargoSides(p.seg)) {
+      if (i && serve([i - 1], k).length) return;
+      const give = givesAt(things.get(k));
+      if (!i && give && !hinted.has(k) && !zug.wagons.includes(GOODS[give].wagon)) { hinted.add(k); say(GOODS[give].need); }
+    }
+  }
+}
+function cargoAtEnd() { // am Gleisende kommen die hinteren Wagen nicht bis zur Station: dann alle auf einmal
+  const seen = new Set(); let todo = zug.wagons.map((w, i) => i);
+  for (let d = Math.max(0, s - tailLen()); d <= s; d += .5) {
+    const p = sample(d), here = key(p.seg.x, p.seg.y);
+    if (seen.has(here) || lift(p.seg, p.t) > .3) continue;
+    seen.add(here);
+    for (const k of cargoSides(p.seg)) { const done = serve(todo, k); todo = todo.filter(i => !done.includes(i)); }
+  }
+}
+function serve(list, k) { // liefert die Wagen, die hier beladen oder abgeladen werden
+  const o = things.get(k), give = givesAt(o), m = objMap.get(k)?.userData.model;
+  const jobs = m ? list.filter(i => { const good = goodOf(zug.wagons[i]); return good && (give ? good === give && !zug.load[i] : zug.load[i] && takesAt(o, good)); }) : [];
+  if (!jobs.length) return jobs;
+  m.updateMatrixWorld(true);
+  const place = m.localToWorld(new THREE.Vector3(...m.userData.from || [0, 1, 1.4]));
+  let longest = 0;
+  jobs.forEach(i => {
+    const good = goodOf(zug.wagons[i]), pieces = cars[i + 1].userData.cargo.children;
+    zug.load[i] = give ? 1 : 0;
+    pieces.forEach((p, j) => {
+      const inWagon = () => { train.updateMatrixWorld(true); return p.getWorldPosition(new THREE.Vector3()); };
+      const fly = goodPiece(good, j), last = j === pieces.length - 1; fly.visible = false; fly.rotation.y = cars[i + 1].rotation.y; scene.add(fly);
+      const from = give ? place : inWagon(), to = give ? inWagon : () => place;
+      walkers.push({ p: fly, cargo: true, from: from.clone(), to, fromScale: give ? .6 : 1, toScale: give ? 1 : .6, t: -j * .35,
+        start: give ? null : () => p.visible = false,
+        done: () => { if (give) p.visible = true; else if (last) { delivered.set(k, [...delivered.get(k) || [], good]); showStock(k, objMap.get(k)?.userData.model); } } });
+    });
+    longest = Math.max(longest, (pieces.length - 1) * .35 + 1.3);
+  });
+  pause = Math.max(pause, longest); watchBoarding(o.x, o.y, longest); saveFleet();
+  const text = GOODS[goodOf(zug.wagons[jobs[0]])]; say(give ? text.load : text.drop); if (!give) sfx.yay();
+  return jobs;
+}
+function showStock(k, m) { // vor der Halle liegen die letzten Lieferungen
+  const shelf = m?.userData.stock; if (!shelf) return;
+  shelf.clear();
+  (delivered.get(k) || []).slice(-STOCK.length).forEach((good, i) => { const p = stockPiece(good); p.position.set(STOCK[i][0], .3, STOCK[i][1]); shelf.add(p); });
+}
+function showCargo() { cars.forEach((c, i) => c.userData.cargo?.children.forEach(p => p.visible = !!zug.load[i - 1])); }
 
 // Halt an Bahnhof und bei wartenden Leuten
 let tunnelAt = -1e9;
@@ -1801,6 +1965,9 @@ function playtime() { // am Bauwagen ist immer etwas los
     if (['dive', 'splash', 'board', 'rock', 'rod', 'float', 'catch', 'paddle'].includes(kind)) shore(o, kind, phase);
     else if (kind === 'flame') { o.scale.y = 1.6 + Math.sin(t * 11) * .45; o.position.y = y + Math.sin(t * 7) * .05; }
     else if (kind === 'ball') { const u = Math.sin(joy * 2); o.position.x = u * .85; o.position.y = y + (1 - u * u) * 1.1; }
+    else if (kind === 'dig') o.rotation.y = -.5 + Math.sin(t * .9) * .75;
+    else if (kind === 'nod') o.rotation.z = Math.sin(t * 1.6) * .22;
+    else if (kind === 'trolley') o.position.x = Math.sin(t * .7) * 1.05;
     else if (kind === 'jump') o.position.y = Math.max(0, Math.sin(joy * 4 + phase)) * .25;
     else if (kind === 'stir') { o.rotation.z = Math.sin(t * 5) * .12; o.position.y = Math.abs(Math.sin(t * 2.5)) * .05; }
     else o.rotation.z = Math.sin(t * 1.8) * .1;
@@ -1817,16 +1984,16 @@ function walkStep(dt) {
     if (w.t < 0) continue;
     if (!w.p.visible) { w.p.visible = true; w.start?.(); sfx.pop(); }
     const u = Math.min(1, w.t / 1.1), end = w.to();
-    w.p.position.lerpVectors(w.from, end, smooth(u)); w.p.position.y += Math.abs(Math.sin(u * Math.PI * 4)) * .45 + Math.sin(u * Math.PI) * 1.2;
+    w.p.position.lerpVectors(w.from, end, smooth(u)); w.p.position.y += (w.cargo ? 0 : Math.abs(Math.sin(u * Math.PI * 4)) * .45) + Math.sin(u * Math.PI) * 1.2;
     w.p.scale.setScalar(THREE.MathUtils.lerp(w.fromScale, w.toScale, u));
-    w.p.rotation.y = Math.atan2(end.x - w.from.x, end.z - w.from.z);
+    if (!w.cargo) w.p.rotation.y = Math.atan2(end.x - w.from.x, end.z - w.from.z);
     if (u >= 1) { scene.remove(w.p); walkers.splice(walkers.indexOf(w), 1); w.done?.(); }
   }
   for (const m of [...timers]) if ((m.wait -= dt) <= 0) { timers.splice(timers.indexOf(m), 1); m.run(); }
 }
 const RIDER = c => { const [skin, hair] = LOOKS[parseInt(c.slice(1), 16)].map(n => typeof n === 'number' ? '#' + n.toString(16).padStart(6, '0') : n); return `<svg viewBox="0 0 40 52"><g fill="#34496b"><path d="M12 36h6v14h-6zM22 36h6v14h-6z"/></g><path fill="${c}" d="M10 22h20l2 16H8z"/><path stroke="${c}" stroke-width="5" stroke-linecap="round" d="M11 24L5 34"/><path class="arm" stroke="${c}" stroke-width="5" stroke-linecap="round" d="M31 24l5 10"/><circle cx="20" cy="12" r="10" fill="${skin}"/><path fill="${hair}" d="M9 12Q8 1 20 1t11 11q-5-2-7-6-5 5-15 6z"/><g fill="#222"><circle cx="16.5" cy="12" r="1.8"/><circle cx="23.5" cy="12" r="1.8"/></g><path d="M15.500 16q4.500 4 9 0" fill="none" stroke="#a3302a" stroke-width="1.8" stroke-linecap="round"/></svg>`; };
 function showRiders() { $('riders').classList.toggle('many', riders > 6); $('riders').innerHTML = riding.slice(0, riders).map((q, i) => `<span style="animation-delay:${-i * .23}s">${RIDER(['#e8443a', '#2f7fe0', '#35a852'][q.c])}</span>`).join(''); }
-function resetRiders() { walkers.forEach(w => scene.remove(w.p)); walkers = []; timers = []; riding = []; seatRiders(); showWaiting(); }
+function resetRiders() { walkers.forEach(w => scene.remove(w.p)); walkers = []; timers = []; riding = []; seatRiders(); showWaiting(); showCargo(); hinted.clear(); }
 
 const puffs = [];
 function puff() {
@@ -2243,7 +2410,7 @@ function load(d) {
   things = new Map(d.things.map(o => [key(o.x + dx, o.y + dy), { ...o, x: o.x + dx, y: o.y + dy }]));
   water = new Set((d.water || []).map(([x, y]) => key(x + dx, y + dy)));
   roads = new Set((d.roads || []).map(([x, y]) => key(x + dx, y + dy)));
-  mendRoads();
+  mendRoads(); delivered = new Map();
 }
 function loadPreset(id) {
   tracks = new Map(); things = new Map(); water = new Set(); roads = new Set(); PRESETS[id].make();
@@ -2256,7 +2423,8 @@ const TOOLS = [
   ['house', '🏡', 'Häuser.'], ['station', '🚉', 'Der Bahnhof. Stell ihn neben die Gleise.'],
   ['tree', '🌲', 'Bäume.'], ['animal', '🐮', 'Tiere.'], ['person', '🧒', 'Fahrgäste. Stell sie neben die Gleise oder auf den Bahnhof, dann steigen sie ein. Auf einem Baum oder Tunnel klettern sie hoch.'],
   ['wagon', '🛖', 'Der Bauwagen. Nochmal tippen, dann spielen die Kinder etwas anderes.'], ['tunnel', '🚇', 'Der Tunnel. Tippe auf ein gerades Gleis. Nochmal tippen ändert den Stein.'],
-  ['farm', '🚜', 'Der Bauernhof. Mit einem Hof fahren Traktoren auf den Straßen.'], ['field', '🌽', 'Felder. Nochmal tippen, dann wächst etwas anderes.'],
+  ['cargo', '⛏️', 'Ladestationen für Güterwagen. Stell sie neben die Gleise. In der Lagerhalle wird wieder abgeladen.'],
+  ['farm', '🚜', 'Der Bauernhof. Hier wird der Güterwagen beladen. Mit einem Hof fahren Traktoren auf den Straßen.'], ['field', '🌽', 'Felder. Nochmal tippen, dann wächst etwas anderes.'],
   ['fence', '<svg viewBox="0 0 64 64" fill="#a9713d"><path d="M9 14l5-7 5 7v43H9zM27 14l5-7 5 7v43H27zM45 14l5-7 5 7v43H45z"/><path d="M4 23h56v7H4zM4 41h56v7H4z"/></svg>', 'Der Zaun. Male ihn rund um die Tiere, dann laufen sie darin herum.'],
   ['balloon', '🎈', 'Der Heißluftballon. Stell ihn auf die Wiese. Beim Fahren fliegt er herum und besucht den Zug.'],
   ['water', '🌊', 'Der Fluss. Male Wasser. Ein Gleis über dem Wasser wird eine Brücke. Tippst du die Brücke mit dem Gleis an, sieht sie anders aus.'],
@@ -2286,6 +2454,7 @@ const SORTS = {
   tunnel: ['Grauer Stein.', 'Sandstein.', 'Roter Fels.', 'Ein Berg mit Schnee.'],
   dock: ['Der Sprungsteg. Platsch!', 'Der Bootssteg. Einsteigen!', 'Der Angelsteg. Beißt schon einer?', 'Enten im Schilf. Quak quak!'],
   farm: ['Die Scheune.', 'Das Bauernhaus.', 'Der Stall.'], field: CROPS,
+  cargo: ['Der Steinbruch. Hier wird die Lore beladen.', 'Der Wald. Hier wird der Holzwagen beladen.', 'Die Ölpumpe. Hier wird der Kesselwagen voll.', 'Der Kran. Hier wird der Containerwagen beladen.', 'Die Lagerhalle. Hier wird alles abgeladen.'],
   balloon: ['Der erste Ballon.', 'Der zweite Ballon.', 'Der dritte Ballon.'],
 };
 const sortPics = new Map();
@@ -2534,11 +2703,11 @@ function thumb(world) { // kleines Bild der Bahn, damit man sie ohne Lesen wiede
       x.beginPath(); x.moveTo(mid(cx), midY(cy)); x.lineTo(mid(cx) + DIRS[d][0] * u / 2, midY(cy) + DIRS[d][1] * u / 2); x.stroke();
     }
   }
-  const icons = { dock: '🎣', balloon: '🎈', tree: '🌲', house: '🏡', station: '🚉', wagon: '🛖', animal: '🐮', person: '🧒', tunnel: '🚇', farm: '🚜', field: '🌽' };
+  const icons = { dock: '🎣', balloon: '🎈', tree: '🌲', house: '🏡', station: '🚉', wagon: '🛖', animal: '🐮', person: '🧒', tunnel: '🚇', farm: '🚜', field: '🌽', cargo: ['⛏️', '🌲', '🛢️', '📦', '🏭'] };
   x.font = '16px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = '#000';
   for (const o of world.things) {
     const px = mid(o.x), py = midY(o.y);
-    if (icons[o.type]) x.fillText(icons[o.type], px, py);
+    if (icons[o.type]) x.fillText(o.type === 'cargo' ? icons.cargo[o.variant] : icons[o.type], px, py);
     else { x.fillStyle = '#a9713d'; for (const k of [-.3, 0, .3]) x.fillRect(px + k * u - 1, py - u * .25, 2.5, u * .5); x.fillRect(px - u * .42, py - 1, u * .84, 2.5); x.fillStyle = '#000'; } // Zaun
   }
   return c;
@@ -2806,6 +2975,7 @@ function keepPicture() { // der Behalten-Knopf: ein Kind drueckt die Lok an sich
 function toolPicture(type) { // Knopfbild = das echte Teil, wie es auf der Wiese steht
   shed = shed || makeShed();
   const { r, sc, cam } = shed, model = BUILD[type](-1);
+  if (type === 'cargo') model.scale.setScalar(.72); // fuellt ein ganzes Feld
   sc.add(model); r.setSize(120, 100, false); cam.position.set(2.6, 2.8, 5.7); cam.lookAt(0, 1.2, 0);
   r.render(sc, cam); sc.remove(model);
   const img = new Image(); img.src = r.domElement.toDataURL(); img.alt = '';
@@ -2825,13 +2995,13 @@ function drawShed() {
   // welcher Zug?
   fleet.trains.forEach((t, i) => choice('sTabs', picture(t.loco, t.color), `Zug ${i + 1}`, i === edit, () => { edit = i; sfx.pop(); say(`Zug ${i + 1}.`); drawShed(); }));
   if (fleet.trains.length < MAX_TRAINS) choice('sTabs', '➕', 'Noch ein Zug mit eigenem Abstellgleis', false, () => {
-    edit = fleet.trains.push({ loco: 'elok', color: fleet.trains.length, wagons: ['offen'] }) - 1;
+    edit = fleet.trains.push({ loco: 'elok', color: fleet.trains.length, wagons: ['offen'], load: [0] }) - 1;
     drawDepot(); change('Ein neuer Zug und ein neues Abstellgleis!');
   });
   // dein Zug: einen Wagen antippen haengt genau diesen ab
   choice('sTrain', picture(z.loco, z.color, true), LOCOS[z.loco], false, () => { sfx.horn(); say(LOCOS[z.loco] + '!'); });
   z.wagons.forEach((t, i) => choice('sTrain', picture(t, z.color, true), `${WAGONS[t]} an Stelle ${i + 1} abhängen`, false, () => {
-    z.wagons.splice(i, 1); change(`${WAGONS[t]} ist weg.`);
+    z.wagons.splice(i, 1); z.load.splice(i, 1); change(`${WAGONS[t]} ist weg.`);
   }).classList.add('wagon'));
   // Bauteile
   Object.entries(LOCOS).forEach(([t, name]) => choice('sLocos', picture(t, z.color), name, z.loco === t, () => { z.loco = t; change(name + '!'); }));
@@ -2839,7 +3009,7 @@ function drawShed() {
     .style.background = '#' + c.toString(16).padStart(6, '0'));
   Object.entries(WAGONS).forEach(([t, name]) => choice('sWagons', picture(t, z.color), name + ' anhängen', false, () => {
     if (z.wagons.length >= MAX_WAGONS) { sfx.no(); say('Der Zug ist voll. Nimm erst einen Wagen weg.'); return; }
-    z.wagons.push(t); change(`${name}. ${['Ein', 'Zwei', 'Drei', 'Vier'][z.wagons.length - 1]} Wagen!`);
+    z.wagons.push(t); z.load.push(0); change(`${name}. ${['Ein', 'Zwei', 'Drei', 'Vier'][z.wagons.length - 1]} Wagen!`);
   }));
 }
 function openShed() {
@@ -2870,7 +3040,7 @@ function rails(group, from, to) {
 }
 function standing(t) { // stehender Zug, Lok zeigt zur Drehscheibe
   const g = new THREE.Group();
-  [t.loco, ...t.wagons].forEach((type, i) => { const c = makeCar(type, COLORS[t.color]); c.position.z = PARK + i * GAP; c.rotation.y = Math.PI; g.add(c); });
+  [t.loco, ...t.wagons].forEach((type, i) => { const c = makeCar(type, COLORS[t.color], !i || !!t.load[i - 1]); c.position.z = PARK + i * GAP; c.rotation.y = Math.PI; g.add(c); });
   return g;
 }
 function drawDepot(moving = fleet.active) {
@@ -3390,7 +3560,7 @@ function apply(c, dragging) {
   else if (tool === 'balloon' && !o && [...things.values()].filter(q => q.type === 'balloon').length >= MAX_BALLOONS) { nope(c); say('Drei Ballons sind schon da.'); }
   else {
     if (dragging && tool === 'field' && o) return;
-    let variant = o && o.type === tool ? (o.variant + 1) % VARIANTS[tool] : tool === 'wagon' ? [...things.values()].filter(q => q.type === 'wagon').length % 3 : 0;
+    let variant = o && o.type === tool ? (o.variant + 1) % VARIANTS[tool] : ['wagon', 'cargo'].includes(tool) ? [...things.values()].filter(q => q.type === tool).length % VARIANTS[tool] : 0;
     const want = tool === 'field' ? undefined : picked[tool];
     if (want !== undefined && o?.variant !== want) variant = want;
     if (tool === 'tree' && want === 6 && !atWater(c.x, c.y)) { nope(c); if (!dragging) say('Die Palme wächst nur am Wasser.'); return; }
@@ -3403,6 +3573,7 @@ function apply(c, dragging) {
     }
     if (tool === 'field') { if (o) { variant = picked.field !== undefined && o.variant !== crop ? crop : variant; crop = variant; } else variant = crop; if (!dragging) say(CROPS[variant]); }
     if (tool === 'farm' && !o) say(roads.size ? 'Der Bauernhof! Da kommt der Traktor.' : 'Der Bauernhof! Male eine Straße, dann fährt der Traktor.');
+    if (tool === 'cargo') { delivered.delete(k); say(SORTS.cargo[variant]); }
     put(c.x, c.y, tool, variant); if (tool === 'tree' && o?.climb !== undefined) things.get(k).climb = o.climb; redraw(k); sfx.pop(); bounce.set(k, 0);
     if (tool === 'animal') ANIMAL_CALLS[variant]();
   }
@@ -3432,7 +3603,7 @@ function tapWorld(down) { // Antippen waehrend der Fahrt
     if (isMouth(t)) return turnMouth(t);
     if (onBridge(t)) return nextBridge(t);
     if (o?.type === 'animal') { ANIMAL_CALLS[o.variant](); say(['Eine Kuh! Muh!', 'Ein Schaf! Mäh!', 'Ein Schwein! Grunz!', 'Ein Tyrannosaurus Rex! Roaar!', 'Ein Langhals! Er frisst Blätter.', 'Eine Katze! Miau!', 'Ein Hund! Wau wau!', 'Ein Pferd! Hüüü!', 'Ein Huhn! Gack gack!', 'Ein Hase! Hopp hopp!'][o.variant]); bounce.set(down.last, 0); }
-    else if (o) { sfx.pop(); bounce.set(down.last, 0); }
+    else if (o) { sfx.pop(); bounce.set(down.last, 0); if (o.type === 'cargo') say(SORTS.cargo[o.variant]); }
 }
 cv.addEventListener('pointerup', e => {
   const down = downs.get(e.pointerId);
@@ -3526,6 +3697,7 @@ const api = window.__bahn = {
   cars: () => train.visible ? cars.map(c => [+c.position.x.toFixed(2), +c.position.z.toFixed(2), c.visible]) : null,
   feederAt: () => feederAt,
   who: () => ({ walking: walkers.length, zug: riding.map(q => q.c), bahnhof: [...waitingAt.values()] }),
+  cargo: () => ({ wagons: [...zug.wagons], load: [...zug.load], visible: cars.slice(1).map(c => c.userData.cargo?.children.filter(p => p.visible).length ?? 0), flying: walkers.filter(w => w.cargo).length, delivered: Object.fromEntries(delivered) }),
   station: () => [...objMap].filter(([k]) => things.get(k)?.type === 'station').map(([k, g]) => [things.get(k).people || 0, g.userData.model.userData.people.filter(p => p.visible).length]),
   herd: () => [...herd].map(([k, a]) => [k, a.v, +a.x.toFixed(1), +a.z.toFixed(1), a.doing, !!pen(things.get(k))]),
   balloons: () => [...flyers.values()].map(f => [f.pos.x, f.pos.z, f.pos.y, f.phase, !!f.visit]),
@@ -3547,6 +3719,7 @@ function boot(data) {
   drawDepot();
   toolPicture('wagon'); // das Huetten-Emoji sah nicht nach Bauwagen aus
   toolPicture('balloon');
+  toolPicture('cargo'); // Steinbruch
   startPictures();
   buildStage();
   adoptOld();
